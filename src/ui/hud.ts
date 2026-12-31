@@ -1,9 +1,9 @@
 import type { Carrera } from '../modes/race';
 import type { Entrada } from '../game/input';
+import { Controles } from './controles';
 import { RECTS } from '../track/cityLayout';
 import { $, h, reloj, signo } from './dom';
 
-const FL = (d: number) => `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${d > 0 ? 'M7 3l12 9-12 9z' : 'M17 3L5 12l12 9z'}"/></svg>`;
 const SIL = `<svg class="silueta" viewBox="0 0 62 104" role="img" aria-label="Daño del coche">
 <g stroke="#160e22" stroke-width="2" stroke-linejoin="round">
 <path data-z="frente" d="M17 6L45 6L51 13L51 30L11 30L11 13Z"/><path data-z="trasera" d="M11 78L51 78L51 93L46 99L16 99L11 93Z"/>
@@ -11,21 +11,17 @@ const SIL = `<svg class="silueta" viewBox="0 0 62 104" role="img" aria-label="Da
 <rect data-w="0" x="2" y="14" width="8" height="18"/><rect data-w="1" x="52" y="14" width="8" height="18"/><rect data-w="2" x="2" y="76" width="8" height="18"/><rect data-w="3" x="52" y="76" width="8" height="18"/></g></svg>`;
 
 export class Hud {
-  el: HTMLElement; private mapa: HTMLCanvasElement | null = null; private plano: HTMLCanvasElement | null = null; private tPop = 0; private zs: SVGElement[]; private ws: SVGElement[]; private cache = new Map<string, string>();
-  constructor(private c: Carrera, ent: Entrada, on: { pausa(): void; rescate(): void }, autoGas: boolean) {
+  mandos: Controles; el: HTMLElement; private mapa: HTMLCanvasElement | null = null; private plano: HTMLCanvasElement | null = null; private tPop = 0; private zs: SVGElement[]; private ws: SVGElement[]; private cache = new Map<string, string>();
+  constructor(private c: Carrera, ent: Entrada, on: { pausa(): void; rescate(): void }) {
     const ciudad = c.cfg.track.id === 'ciudad';
     this.el = h(`<div class="hud"><div class="arr"><div class="num tiempo" data-t>0:00.000</div><div class="cp" data-cp></div></div>
       <div class="estilo oculto" data-est>Estilo <span class="num" data-pts>0</span></div>
       <div class="pos"><div class="num" data-pos></div><div class="dif" data-dif></div></div>
-      <div class="der"><button class="pausa bt" data-pausa aria-label="Pausa"><svg viewBox="0 0 20 20" fill="currentColor"><path d="M3 2h5v16H3zM12 2h5v16h-5z"/></svg></button>${ciudad ? '<canvas data-mapa width="208" height="208"></canvas>' : ''}${SIL}</div>
+      <div class="der"><button class="pausa bt" data-pausa aria-label="Pausa"><svg viewBox="0 0 20 20" fill="currentColor"><path d="M3 2h5v16H3zM12 2h5v16h-5z"/></svg></button>${ciudad ? '<canvas data-mapa width="208" height="208"></canvas>' : ''}<div>${SIL}<div class="vida" role="img" aria-label="Vida del coche"><i data-vida></i></div></div></div>
       <div class="pop" data-pop></div><div class="vel"><div class="rebufo" data-reb></div><div><b class="num" data-v>0</b><span>km/h</span> <b class="num" style="font-size:26px;color:var(--sol)" data-m>1</b></div><div class="rpm"><i data-rpm></i></div></div>
-      <button class="btn pri vuelco bt oculto" data-vuelco>Rescatar coche</button>
-      <div class="ctl i bt solo-tactil"><button class="tc" data-iz aria-label="Izquierda">${FL(-1)}</button><button class="tc" data-de aria-label="Derecha">${FL(1)}</button></div>
-      <div class="ctl d bt solo-tactil"><button class="tc mano" data-mano>Derrape</button><button class="tc freno" data-freno>Freno</button><button class="tc gas" data-gas>${autoGas ? 'Auto' : 'Gas'}</button></div></div>`);
-    const q = (s: string) => $(this.el, s); q('[data-pausa]').onclick = on.pausa; q('[data-vuelco]').onclick = on.rescate; ent.boton(q('[data-gas]'), 'gas'); ent.boton(q('[data-freno]'), 'freno'); ent.boton(q('[data-mano]'), 'mano');
-    // volante: un solo control; el dedo puede deslizarse de una flecha a la otra
-    const pad = q('.ctl.i'), iz = q('[data-iz]'), de = q('[data-de]'), pone = (l: boolean, r: boolean) => { ent.t.izq = l; ent.t.der = r; iz.classList.toggle('on', l); de.classList.toggle('on', r); }, mueve = (e: PointerEvent) => { e.preventDefault(); const b = pad.getBoundingClientRect(), m = e.clientX < b.left + b.width / 2; pone(m, !m); };
-    pad.addEventListener('pointerdown', (e) => { try { pad.setPointerCapture(e.pointerId); } catch { /* sintético */ } mueve(e); }); pad.addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'touch') mueve(e); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) pad.addEventListener(n, () => pone(false, false)); pad.addEventListener('contextmenu', (e) => e.preventDefault());
+      <button class="btn pri vuelco bt oculto" data-vuelco>Rescatar coche</button></div>`);
+    this.mandos = new Controles(ent); this.el.append(this.mandos.el);
+    const q = (s: string) => $(this.el, s); q('[data-pausa]').onclick = on.pausa; q('[data-vuelco]').onclick = on.rescate;
     this.zs = [...this.el.querySelectorAll<SVGElement>('[data-z]')]; this.ws = [...this.el.querySelectorAll<SVGElement>('[data-w]')]; if (ciudad) { this.mapa = q('[data-mapa]') as unknown as HTMLCanvasElement; this.plano = this.dibujaPlano(); }
   }
   private pon(k: string, v: string, f: (v: string) => void) { if (this.cache.get(k) !== v) { this.cache.set(k, v); f(v); } }
@@ -40,9 +36,10 @@ export class Hud {
     const c = this.c, s = c.yo.sim, n = c.corredores.length; this.txt('[data-t]', reloj(c.t).slice(0, c.estado === 'corriendo' ? -1 : undefined)); this.txt('[data-cp]', `Control ${Math.min(c.yo.cp, c.cfg.track.checkpoints.length)}/${c.cfg.track.checkpoints.length}`); this.txt('[data-v]', String(Math.round(Math.abs(s.vel) * 3.6))); this.txt('[data-m]', s.vel < -0.5 ? 'R' : String(s.marcha));
     this.pon('pos', n > 1 ? `${c.yo.pos}/${n}` : '', (v) => { const [a, b] = v.split('/'); $(this.el, '[data-pos]').innerHTML = v ? `${a}<small>/${b}</small>` : ''; });
     const d = c.ventaja(); this.pon('dif', d === null ? '' : signo(Math.round(d), ' m'), (v) => { const e = $(this.el, '[data-dif]'); e.textContent = v; e.style.color = v.startsWith('+') ? 'var(--verde)' : 'var(--coral)'; });
-    const r = Math.min(100, Math.round(s.rpm * 25) * 4); this.pon('rpm', String(r), (v) => { const e = $(this.el, '[data-rpm]'); e.style.transform = `scaleX(${+v / 100})`; e.classList.toggle('alto', +v > 88); }); this.txt('[data-reb]', c.rebufoOn ? 'Rebufo' : c.tPits > 0 ? 'Cambiando llantas…' : c.contrario > 1.2 ? 'Vas al revés' : '');
+    const r = Math.min(100, Math.round(s.rpm * 25) * 4); this.pon('rpm', String(r), (v) => { const e = $(this.el, '[data-rpm]'); e.style.transform = `scaleX(${+v / 100})`; e.classList.toggle('alto', +v > 88); }); this.txt('[data-reb]', c.rebufoOn ? 'Rebufo' : c.tPits > 0 ? 'Reparando en pits…' : s.dano.fuego && !s.dano.muerto ? '¡Fuego!' : c.contrario > 1.2 ? 'Vas al revés' : '');
     this.pon('est', String(c.estilo), (v) => { $(this.el, '[data-est]').classList.toggle('oculto', v === '0'); $(this.el, '[data-pts]').textContent = Number(v).toLocaleString('es-MX'); });
     const col = (k: number) => (k < 0.06 ? '#5fe08a' : k < 0.34 ? '#c8e05a' : k < 0.62 ? '#ffc13d' : '#ff4b45'); for (const z of this.zs) { const k = col(s.dano.zonas[z.dataset.z as 'frente']); this.pon('z' + z.dataset.z, k, (v) => z.setAttribute('fill', v)); } this.ws.forEach((w, i) => { const k = s.ponchadas[i] ? '#ff4b45' : col(Math.min(0.6, 1 - s.llantas[i])); this.pon('w' + i, k + s.ponchadas[i], () => { w.setAttribute('fill', k); w.setAttribute('stroke', s.ponchadas[i] ? '#fff' : '#160e22'); }); });
+    this.pon('vida', String(Math.ceil(s.dano.vida)), (v) => { const e = $(this.el, '[data-vida]'); e.style.transform = `scaleX(${+v / 100})`; e.style.background = +v >= 65 ? '#5fe08a' : +v >= 35 ? '#ffc13d' : '#ff4b45'; $(this.el, '.vida').classList.toggle('arde', +v < 20); });
     this.pon('vol', String(s.volcado), (v) => $(this.el, '[data-vuelco]').classList.toggle('oculto', v !== 'true'));
   }
   private pinta() {

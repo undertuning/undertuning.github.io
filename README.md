@@ -56,7 +56,10 @@ El nombre del repositorio puede ser cualquiera, porque las rutas son relativas.
 | Acelerar, frenar | Gas, Freno | Flechas arriba y abajo, o W y S |
 | Girar | Flechas, puedes deslizar el dedo entre ellas | Flechas o A y D |
 | Freno de mano | Derrape | Espacio |
+| Freno y derrape con un dedo | Pulgar entre los dos botones, o el botón doble | |
 | Pausa, rescate, mirar atrás | Botón de pausa | Esc, R, C |
+
+Se juega mejor en horizontal. En **Ajustes > Acomodar botones** (o desde la pausa) puedes mover, agrandar, empalmar, ocultar y voltear los botones; se guarda una posición para vertical y otra para horizontal. El esquema *Sencillo* acelera solo.
 
 Agrega `?fps=1` al link para ver en tu teléfono los cuadros por segundo, el objetivo, los tirones y el nivel gráfico.
 
@@ -73,7 +76,7 @@ Una pieza nueva es un objeto en `src/tuning/catalog.json`: `id`, `nombre`, `slot
 | Carpeta | Contenido |
 |---|---|
 | `src/game` | Render, materiales, texturas, luz, efectos, cámara, sonido, controles |
-| `src/car` | Carrocería, piezas, física, daño, cargador GLB, autos civiles |
+| `src/car` | Carrocería, piezas, física, daño, especificaciones de cada coche, cargador GLB, autos civiles |
 | `src/tuning` | Catálogo, configuración del coche, escena del garaje |
 | `src/track` | Puente, ciudad, tráfico, cielo y mar, tramo diario |
 | `tools/autos` | Convierte los GLB grandes de los coches al formato ligero de `public/autos` |

@@ -1,11 +1,12 @@
 import { DEFAULT_SETUP, normaliza, type Setup } from '../tuning/setup';
+import type { Mandos } from '../ui/controles';
 import type { Fantasma } from '../modes/ghost';
 import { RACHA0, type Racha } from '../modes/streak';
 
 export interface Ajustes { volumen: number; silencio: boolean; calidad: 'auto' | 'alto' | 'rendimiento'; /** Nivel gráfico aprendido en este teléfono. */ nivel?: 0 | 1 | 2; autoGas: boolean; vibracion: boolean; tutorial: boolean; nombre: string }
-export interface Datos { v: 1; setup: Setup; ajustes: Ajustes; racha: Racha; packs: string[]; mejores: Record<string, number>; estilo: number; carreras: number; ranking: Record<string, { nombre: string; tiempo: number; fecha: string }[]> }
+export interface Datos { v: 1; mandos?: Mandos; avisoGiro?: boolean; setup: Setup; ajustes: Ajustes; racha: Racha; packs: string[]; mejores: Record<string, number>; estilo: number; carreras: number; ranking: Record<string, { nombre: string; tiempo: number; fecha: string }[]> }
 const K = 'undertuning.v1', G = 'undertuning.fantasma.';
-const base = (): Datos => ({ v: 1, setup: structuredClone(DEFAULT_SETUP), ajustes: { volumen: 0.7, silencio: false, calidad: 'auto', autoGas: false, vibracion: true, tutorial: false, nombre: 'Tú' }, racha: { ...RACHA0 }, packs: [], mejores: {}, estilo: 0, carreras: 0, ranking: {} });
+const base = (): Datos => ({ v: 1, setup: structuredClone(DEFAULT_SETUP), ajustes: { volumen: 0.7, silencio: false, calidad: 'auto', autoGas: true, vibracion: true, tutorial: false, nombre: 'Tú' }, racha: { ...RACHA0 }, packs: [], mejores: {}, estilo: 0, carreras: 0, ranking: {} });
 
 function lee(): Datos {
   const b = base();

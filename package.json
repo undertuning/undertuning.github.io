@@ -1,6 +1,6 @@
 {
   "name": "undertuning",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -18,6 +18,8 @@
   },
   "dependencies": {
     "@fontsource/barlow-condensed": "^6.0.2",
+    "@fontsource/knewave": "^6.0.0",
+    "@fontsource/sedgwick-ave-display": "^6.0.2",
     "three": "^0.188.0"
   },
   "devDependencies": {

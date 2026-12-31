@@ -11,16 +11,25 @@ export const CAR = {
   AGARRE: 9.5, AGARRE_DRIFT: 2.1, GLAT: 17, MASA: 1,
 } as const;
 
+/** Factores sobre CAR. Van con el coche, nunca con una pieza. */
+export interface Especificacion { vmax: number; acel: number; freno: number; agarre: number; derrape: number }
+export const ESP_BASE: Especificacion = { vmax: 1, acel: 1, freno: 1, agarre: 1, derrape: 1 };
+
 export interface CarInput { steer: number; gas: number; freno: number; mano: boolean }
 export const INPUT0 = (): CarInput => ({ steer: 0, gas: 0, freno: 0, mano: false });
 
 export type Evento =
   | { t: 'golpe'; f: number; zona: Zona | null; x: number; y: number; z: number; nx: number; nz: number; contra: 'muro' | 'coche' | 'trafico' | 'objeto' }
   | { t: 'roce'; x: number; y: number; z: number; f: number }
-  | { t: 'ponchadura'; rueda: number } | { t: 'aterriza'; f: number } | { t: 'salto' } | { t: 'vuelco' } | { t: 'vidrio'; x: number; y: number; z: number } | { t: 'basura'; id: number; x: number; y: number; z: number };
+  | { t: 'ponchadura'; rueda: number } | { t: 'aterriza'; f: number } | { t: 'salto' } | { t: 'vuelco' } | { t: 'vidrio'; x: number; y: number; z: number } | { t: 'fuego' } | { t: 'muere' } | { t: 'basura'; id: number; x: number; y: number; z: number };
 
+/** Inercia de giro por unidad de masa de una caja de 4.24 por 1.84 m, en m². */
+const INERCIA = 1.78;
 const ALT = [0, 0, 0, 0], RELACION = [0, 0.16, 0.3, 0.46, 0.64, 0.84, 1.3];
 export class CarSim {
+  constructor(public esp: Especificacion = ESP_BASE) {}
+  /** Segundos de descontrol tras un golpe fuerte: las llantas patinan y el volante casi no responde. */
+  aturde = 0;
   x = 0; y = 0; z = 0; yaw = 0; vx = 0; vy = 0; vz = 0; yawRate = 0;
   steer = 0; rpm = 0.15; marcha = 1; roll = 0; pitch = 0; rollV = 0; pitchV = 0;
   suelo = true; volcado = false; derrape = false; slip = 0; rebufo = 0; frenando = false;
@@ -51,17 +60,19 @@ export class CarSim {
   }
 
   step(dt: number, inp: CarInput, tr: Track) {
+    const E = this.esp, D = this.dano; if (D.arde(dt)) this.ev.push({ t: 'muere' });
+    if (D.muerto) inp = { steer: inp.steer * 0.5, gas: 0, freno: this.vel > 0.6 ? 0.5 : 0, mano: false }; this.aturde = Math.max(0, this.aturde - dt); const at = Math.min(1, this.aturde * 2.5);
     const sn = Math.sin(this.yaw), cs = Math.cos(this.yaw);
     let vf = this.vx * sn + this.vz * cs; // avance
     let vl = this.vx * cs - this.vz * sn; // lateral hacia +X local (izquierda)
-    const np = this.nPonchadas, agarreP = 1 - 0.13 * np, vmax = CAR.VMAX * (1 + 0.05 * this.rebufo) * (1 - 0.09 * np);
+    const np = this.nPonchadas, agarreP = 1 - 0.13 * np, vmax = CAR.VMAX * E.vmax * (1 + 0.05 * this.rebufo) * (1 - 0.09 * np);
     this.steer = damp(this.steer, clamp(inp.steer, -1, 1), Math.abs(inp.steer) > 0.05 ? 7 : 11, dt);
     this.frenando = inp.freno > 0.1 && vf > 0.5;
 
     if (this.suelo && !this.volcado) {
       let a = 0;
-      if (inp.gas > 0) a += vf < vmax ? CAR.ACEL * inp.gas * (1 - (Math.max(0, vf) / vmax) ** 1.7) * (1 + 0.35 * this.rebufo) + 0.25 : 0;
-      if (inp.freno > 0) a -= vf > 0.6 ? CAR.FRENO * inp.freno : vf > -11 ? CAR.REVERSA * inp.freno : 0;
+      if (inp.gas > 0) a += vf < vmax ? CAR.ACEL * E.acel * D.fuerza * inp.gas * (1 - (Math.max(0, vf) / vmax) ** 1.7) * (1 + 0.35 * this.rebufo) + 0.25 : 0;
+      if (inp.freno > 0) a -= vf > 0.6 ? CAR.FRENO * E.freno * inp.freno : vf > -11 ? CAR.REVERSA * inp.freno : 0;
       if (vf > vmax) a -= (vf - vmax) * 1.2;
       if (!inp.gas && !inp.freno) a -= vf * 0.12 + Math.sign(vf) * Math.min(1, Math.abs(vf)) * 0.6;
       if (inp.mano) a -= Math.sign(vf) * Math.min(Math.abs(vf) * 2, 7.5);
@@ -74,13 +85,13 @@ export class CarSim {
       if (this.derrape && (av < 7 || (!inp.mano && Math.abs(vl) < 1.3 && giro < 0.35) || (!inp.mano && Math.abs(vl) < 0.7))) this.derrape = false;
 
       // giro objetivo limitado por agarre lateral; +steer = derecha (yaw disminuye)
-      const lat = CAR.GLAT * agarreP * (this.derrape ? 1.5 : 1), rGeom = av / 5.2, rGrip = lat / Math.max(av, 6);
+      const lat = CAR.GLAT * E.agarre * (1 - 0.6 * at) * agarreP * (this.derrape ? 1.5 : 1), rGeom = av / 5.2, rGrip = lat / Math.max(av, 6);
       let w = -this.steer * Math.min(rGeom, rGrip * 1.02, this.derrape ? 2.5 : 1.9) * Math.sign(vf || 1);
       // llanta ponchada: jala hacia su lado (+yaw = izquierda)
       const jala = (this.ponchadas[0] ? 1 : 0) + (this.ponchadas[2] ? 0.6 : 0) - (this.ponchadas[1] ? 1 : 0) - (this.ponchadas[3] ? 0.6 : 0);
       w += jala * 0.085 * Math.min(1, av / 14) * (18 / Math.max(18, av));
-      this.yawRate = damp(this.yawRate, w, this.derrape ? 5 : 9, dt);
-      const k = this.derrape ? CAR.AGARRE_DRIFT + (inp.mano ? -0.7 : inp.gas ? 0 : 1.2) : CAR.AGARRE * agarreP, vl0 = vl;
+      this.yawRate = damp(this.yawRate, w, (this.derrape ? 5 : 9) * (1 - 0.8 * at), dt);
+      const k = this.derrape ? CAR.AGARRE_DRIFT / E.derrape + (inp.mano ? -0.7 : inp.gas ? 0 : 1.2) : CAR.AGARRE * (1 - 0.72 * at) * agarreP, vl0 = vl;
       vl *= Math.exp(-k * dt);
       if (this.derrape) vf += Math.sign(vf) * (Math.abs(vl0) - Math.abs(vl)) * 0.55; // conserva impulso al salir del derrape
       this.slip = damp(this.slip, clamp(Math.abs(vl) / 9 + (inp.mano && av > 6 ? 0.35 : 0), 0, 1), 10, dt);
@@ -97,7 +108,7 @@ export class CarSim {
 
     this.vertical(dt, tr);
     tr.colisiona(this, dt);
-    const m = Math.abs(vf) / CAR.VMAX, g = RELACION;
+    const m = Math.abs(vf) / (CAR.VMAX * E.vmax), g = RELACION;
     let q = 1; while (q < 5 && m > g[q]) q++; this.marcha = q;
     const r = clamp((m - g[q - 1] * 0.72) / (g[q] - g[q - 1] * 0.72), 0, 1.05);
     this.rpm = damp(this.rpm, 0.16 + r * 0.8 + (this.derrape ? 0.12 : 0) + (inp.gas && Math.abs(vf) < 1 ? 0.4 : 0), 9, dt);
@@ -140,16 +151,19 @@ export class CarSim {
    */
   contacto(nx: number, nz: number, pen: number, px: number, pz: number, contra: 'muro' | 'coche' | 'trafico' | 'objeto', ovx = 0, ovz = 0, mr = 1, rebote = 0.25): number {
     this.x += nx * pen; this.z += nz * pen;
-    const vn = (this.vx - ovx) * nx + (this.vz - ovz) * nz; if (vn >= 0) return 0;
-    const j = -(1 + rebote) * vn * mr; this.vx += nx * j; this.vz += nz * j;
-    // rozar frena un poco; un golpe de lado endereza el coche contra el muro
-    const tx = -nz, tz = nx, vt = this.vx * tx + this.vz * tz, fr = Math.min(Math.abs(vt), (contra === 'muro' ? 0.13 : 0.06) * j) * Math.sign(vt); this.vx -= tx * fr; this.vz -= tz * fr;
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw), rx = px - this.x, rz = pz - this.z;
-    const lx = clamp(rx * c - rz * s, -0.92, 0.92), lz = clamp(rx * s + rz * c, -2.2, 2.2), nlx = nx * c - nz * s, nlz = nx * s + nz * c;
-    this.yawRate += clamp((lz * nlx - lx * nlz) * j * 0.045, -1.6, 1.6);
-    const f = -vn * Math.min(1, mr * 1.15);
+    const lx = clamp(rx * c - rz * s, -0.92, 0.92), lz = clamp(rx * s + rz * c, -2.2, 2.2), nlx = nx * c - nz * s, nlz = nx * s + nz * c, brazo = lz * nlx - lx * nlz;
+    const vn = (this.vx - ovx) * nx + (this.vz - ovz) * nz; if (vn >= 0) return 0;
+    // Impulso de cuerpo rígido: pegar fuera del centro reparte el golpe entre frenar y girar. A más velocidad,
+    // la lámina absorbe más y rebota menos.
+    const f = -vn * Math.min(1, mr * 1.15), e = rebote * (1.25 - 0.85 * Math.min(1, -vn / 26)), reparte = 1 / (1 + (brazo * brazo) / INERCIA), j = -(1 + e) * vn * mr * (contra === 'muro' && Math.abs(nlx) > 0.8 ? 1 : 0.35 + 0.65 * reparte);
+    this.vx += nx * Math.max(j, -vn * (contra === 'muro' || contra === 'objeto' ? 1.02 : 0)); this.vz += nz * Math.max(j, -vn * (contra === 'muro' || contra === 'objeto' ? 1.02 : 0));
+    // rozar frena según la fuerza del contacto
+    const tx = -nz, tz = nx, vt = this.vx * tx + this.vz * tz, fr = Math.min(Math.abs(vt), (contra === 'muro' ? 0.17 : 0.09) * j) * Math.sign(vt); this.vx -= tx * fr; this.vz -= tz * fr;
+    const gira = f > 5 ? 0.045 + Math.min(0.1, (f - 5) * 0.009) : 0.045; this.yawRate += clamp(brazo * j * gira, -3.4, 3.4);
+    if (f > 6) { this.aturde = Math.max(this.aturde, Math.min(1.1, (f - 5) * 0.05)); this.derrape = false; }
     if (f > 2.2) {
-      const zona = this.dano.hit(lx, 0.55, lz, nlx, 0, nlz, f);
+      const ardia = this.dano.fuego, zona = this.dano.hit(lx, 0.55, lz, nlx, 0, nlz, f); if (this.dano.fuego && !ardia) this.ev.push({ t: 'fuego' });
       this.ev.push({ t: 'golpe', f, zona, x: px, y: this.y + 0.55, z: pz, nx, nz, contra });
       if (f > 5) for (let i = 0; i < 4; i++) { const wx = i % 2 === 0 ? 0.78 : -0.78, wz = i < 2 ? 1.31 : -1.23, d = Math.hypot(wx - lx, wz - lz); if (d < 1.1) this.danaLlanta(i, (f - 4) * 0.014 * (1.3 - d)); }
       if (f > 21 && this.suelo && Math.abs(nlx) > 0.45 && contra !== 'trafico') { this.suelo = false; this.enAire = 0; this.vy = 4.6; this.y += 0.05; this.rollV = -Math.sign(nlx) * 4.2; this.pitchV = 0; }

@@ -24,7 +24,8 @@ describe('carreras completas sin dibujar', () => {
     const { c, golpes, maxF } = corre(new CityTrack()); console.log('ciudad', c.corredores.map((x) => x.fin?.toFixed(1) ?? `X@${x.avance.toFixed(0)} ${x.sim.x.toFixed(0)},${x.sim.z.toFixed(0)}`), 'largo', c.cfg.track.largo.toFixed(0), 'golpes', golpes, 'max', maxF.toFixed(1)); for (const x of c.corredores) expect(x.fin).not.toBeNull();
   });
   it('el tuning no cambia ni un milímetro la física', () => {
-    const a = corre(new BridgeTrack(120, 1500), 0.8, DEFAULT_SETUP), b = corre(new BridgeTrack(120, 1500), 0.8, setupAleatorio(12345)); expect(a.c.yo.fin).toBe(b.c.yo.fin); expect(a.c.yo.sim.x).toBe(b.c.yo.sim.x);
+    const OTRO = setupAleatorio(12345); OTRO.piezas.carroceria = DEFAULT_SETUP.piezas.carroceria;
+    const a = corre(new BridgeTrack(120, 1500), 0.8, DEFAULT_SETUP), b = corre(new BridgeTrack(120, 1500), 0.8, OTRO); expect(a.c.yo.fin).toBe(b.c.yo.fin); expect(a.c.yo.sim.x).toBe(b.c.yo.sim.x);
     for (const f of ['src/car/physics.ts', 'src/car/damage.ts', 'src/modes/bot.ts', 'src/track/traffic.ts']) expect(readFileSync(f, 'utf8')).not.toMatch(/from '.*tuning/); void CarSim;
   });
 });

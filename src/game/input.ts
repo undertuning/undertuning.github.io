@@ -12,8 +12,4 @@ export class Entrada {
   lee(): CarInput {
     const K = (...c: string[]) => c.some((x) => this.k.has(x)), o = this.out, iz = this.t.izq || K('ArrowLeft', 'KeyA'), de = this.t.der || K('ArrowRight', 'KeyD'); o.steer = (de ? 1 : 0) - (iz ? 1 : 0); o.freno = this.t.freno || K('ArrowDown', 'KeyS') ? 1 : 0; o.mano = this.t.mano || K('Space'); o.gas = this.t.gas || K('ArrowUp', 'KeyW') || (this.autoGas && !o.freno) ? 1 : 0; this.atras = K('KeyC'); return o;
   }
-  /** Enlaza un botón táctil; admite varios dedos y deslizar entre flechas. */
-  boton(el: HTMLElement, k: keyof Entrada['t']) {
-    const on = (v: boolean) => (e: PointerEvent) => { e.preventDefault(); this.t[k] = v; el.classList.toggle('on', v); if (v) try { el.setPointerCapture(e.pointerId); } catch { /* puntero sintético */ } }; el.addEventListener('pointerdown', on(true)); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) el.addEventListener(n, on(false)); el.addEventListener('contextmenu', (e) => e.preventDefault());
-  }
 }

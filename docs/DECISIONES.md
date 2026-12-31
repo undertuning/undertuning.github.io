@@ -34,7 +34,11 @@
 ## Juego
 
 - **Paso fijo de 90 Hz** e interpolación al dibujar. La calidad gráfica no toca la simulación, así que los tiempos valen igual en cualquier teléfono.
-- **Solo las llantas afectan el manejo.** Los golpes de carrocería son visibles, rompen focos, sacan humo y tiran defensas, pero no bajan la velocidad.
+- **Vida del coche.** Va de 100 a 0 y es igual para todos, bots incluidos. Bajo 65 humea; bajo 35 el humo es negro y el motor pierde 12 % de fuerza; bajo 20 se incendia y el fuego lo consume en unos 20 segundos. En 0 se queda parado y pierdes. Los pits apagan el fuego y dejan el motor en 70. Cada carrera empieza sana.
+- **Choques.** Impulso de cuerpo rígido: pegar fuera del centro reparte el golpe entre frenar y girar, a más velocidad rebota menos, y un golpe fuerte deja las llantas patinando hasta un segundo.
+- **Cada coche tiene carácter.** Punta, aceleración, frenos, agarre y derrape cambian por coche (`src/car/especificaciones.ts`). Todos son gratis y una prueba vigila que, sumando las dos pistas, ninguno se aleje más de 2 % de otro. Las piezas y los packs siguen sin cambiar nada. Los números del garaje se miden con la física de la carrera.
+- **Botones.** Un dedo oprime todos los botones que toca, así que Freno y Derrape se pueden usar juntos.
+- **Reto por WhatsApp.** Quitado por ahora a petición. `leeReto` sigue en `src/track/daily.ts` para cuando vuelva.
 - **Vidrios.** Cada parche quita 55 % a la llanta que lo pisa. Dos en la misma rueda la ponchan. Ponchado pierdes agarre y punta, el coche jala y vibra, y puedes seguir.
 - **Pits.** Bahías marcadas en cian. Pasa a menos de 50 km/h y cambia llantas en segundo y medio.
 - **Tráfico justo.** Velocidad constante por sentido, nadie cambia de carril y nunca se ocupan más de 2 de 4 carriles en una misma fila. El sentido contrario está tras el camellón; se cruza solo por las aperturas, que dan 250 puntos por rebase en lugar de 100.
@@ -42,7 +46,6 @@
 - **Bots.** Misma física y mismos controles que el jugador. Si se escapan más de 40 m aflojan un poco; nunca superan la velocidad máxima.
 - **Tramo del día.** Sale de la fecha en `America/Mexico_City`: pista, inicio, largo, tráfico y nombre.
 - **Racha.** Las piezas se ganan con tu mejor racha y no se pierden.
-- **El reto por WhatsApp** lleva el tiempo en el link. Sin servidor no se puede comprobar, así que es un reto entre amigos.
 
 ## Rendimiento
 
@@ -53,6 +56,10 @@ Lo que daba tirones era trabajo hecho a media carrera. Ahora se hace en la panta
 - **Coches.** Tres niveles de detalle (8,000, 3,000 y 1,100 triángulos). Los rivales usan un sombreado más barato que el del jugador.
 - **Golpes.** La abolladura se reparte en pocos cuadros en vez de calcularse de una vez.
 - **HUD.** Los textos y el mapa se refrescan unas 15 veces por segundo.
+
+## Letras
+
+El logo es un dibujo propio tipo bomba, hecho con `tools/logo/logo.py` a partir de la fuente Modak. Títulos y botones usan Knewave, las firmas Sedgwick Ave Display y los datos Barlow Condensed. Todas tienen licencia SIL Open Font License.
 
 ## Conectar un backend
 
