@@ -64,7 +64,7 @@ export class BridgeTrack implements Track {
     }
   }
   avance(c: CarSim) { return this.camino.proyecta(c.x, c.z, c.hint).s - this.s0; }
-  salida(slot: number) { const d = [7.4, 11, 7.4, 11][slot], s = this.s0 - (slot > 1 ? 9 : 0); return this.camino.en(s, d); }
+  salida(slot: number) { return this.camino.en(this.s0, B.CARRILES[slot]); }
   rescate(s: number, c: CarSim) { c.lado = 1; const m = this.camino.en(clamp(s + this.s0, 0, B.LARGO - 50), 11); c.hint = Math.floor((s + this.s0) / B.PASO); return m; }
   enPits(c: CarSim) { const p = this.camino.proyecta(c.x, c.z, c.hint); return bahia(p.s) > 0.9 && p.d > B.ACOTAMIENTO + 1.2; }
 }

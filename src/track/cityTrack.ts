@@ -32,9 +32,9 @@ export class CityTrack implements Track {
   reinicia() { this.tirada.clear(); this.pisa = new WeakMap(); }
 
   suelo(x: number, z: number, y: number) {
-    let h = relieve(x, z); const borde = !esAsfalto(x, z); if (borde) h += 0.15;
-    for (const r of this.ram(x, z)) { const q = local(r, x, z); if (q.t >= 0 && q.t <= 1 && Math.abs(q.w) < r.w / 2) { const hr = relieve(r.x, r.z) + r.h0 + (r.h1 - r.h0) * q.t; if (hr > h && hr < y + 0.8) h = hr; } }
-    return { h, borde };
+    let h = relieve(x, z); const borde = !esAsfalto(x, z); if (borde) h += 0.15; let gx: number | undefined, gz: number | undefined;
+    for (const r of this.ram(x, z)) { const q = local(r, x, z); if (q.t >= 0 && q.t <= 1 && Math.abs(q.w) < r.w / 2) { const hr = relieve(r.x, r.z) + r.h0 + (r.h1 - r.h0) * q.t; if (hr > h && hr < y + 0.45) { h = hr; const g = (r.h1 - r.h0) / r.l; gx = Math.sin(r.yaw) * g; gz = Math.cos(r.yaw) * g; } } }
+    return { h, borde, gx, gz };
   }
   colisiona(c: CarSim) {
     const R = CAR.ANCHO, s = Math.sin(c.yaw), k = Math.cos(c.yaw);
@@ -54,14 +54,14 @@ export class CityTrack implements Track {
     }
     for (const r of this.ram(c.x, c.z)) {
       const q = cajas(c.x, c.z, c.yaw, CAR.LARGO, CAR.ANCHO - 0.1, r.x, r.z, r.yaw, r.l / 2, r.w / 2); if (!q) continue;
-      const u = local(r, q.x, q.z), hs = base + r.h0 + (r.h1 - r.h0) * Math.max(0, Math.min(1, u.t)); if (hs > c.y + 0.7) c.contacto(q.nx, q.nz, Math.min(q.pen, 0.5), q.x, q.z, 'objeto');
+      const u = local(r, q.x, q.z), hs = base + r.h0 + (r.h1 - r.h0) * Math.max(0, Math.min(1, u.t)); if (hs > c.y + 0.5) c.contacto(q.nx, q.nz, Math.min(q.pen, 0.5), q.x, q.z, 'objeto');
     }
     if (!c.suelo) return;
     let m = this.pisa.get(c); if (!m) this.pisa.set(c, (m = { v: new Set(), b: [false, false, false, false], s: 0 }));
     const v = Math.abs(c.vel);
     for (let i = 0; i < 4; i++) {
       const [wx, wz] = c.rueda(i), bo = !esAsfalto(wx, wz);
-      if (bo !== m.b[i]) { m.b[i] = bo; if (bo && v > 14) { c.danaLlanta(i, 0.008 + (v - 14) * 0.0009); c.curbT = 0.12; } }
+      if (bo !== m.b[i]) { m.b[i] = bo; if (bo && v > 14) { c.danaLlanta(i, 0.008 + (v - 14) * 0.0009); } }
       for (const g of this.vid(wx, wz)) { const id = g.i * 4 + i, en = Math.hypot(wx - g.x, wz - g.z) < g.r; if (en && !m.v.has(id)) { m.v.add(id); c.danaLlanta(i, 0.55); c.ev.push({ t: 'vidrio', x: wx, y: c.y, z: wz }); } else if (!en && m.v.has(id)) m.v.delete(id); }
     }
     for (const b of this.bas(c.x, c.z)) {
@@ -76,7 +76,8 @@ export class CityTrack implements Track {
     for (const r of this.rutas) if (r.atajo) { const q = r.camino.proyecta(c.x, c.z); if (q.dist < 9) { const s = r.desde + (q.s / r.camino.largo) * (r.hasta - r.desde); c.hint = Math.round((s + this.s0) / 2); return s; } }
     p = this.camino.proyecta(c.x, c.z); c.hint = p.i; return p.s - this.s0;
   }
-  salida(slot: number) { return this.camino.en(this.s0 - (slot > 1 ? 9 : 0), slot % 2 ? 3 : -3); }
+  /** Parrilla en una sola fila: nadie sale con ventaja. */
+  salida(slot: number) { return this.camino.en(this.s0, [-5.85, -1.95, 1.95, 5.85][slot]); }
   rescate(s: number, c: CarSim) { const m = this.camino.en(Math.max(4, s + this.s0), 2); c.hint = Math.round((s + this.s0) / 2); return m; }
   enPits(c: CarSim) { return PITS.some((p) => Math.abs(c.x - p.x) < p.rx && Math.abs(c.z - p.z) < p.rz); }
 }

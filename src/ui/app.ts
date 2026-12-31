@@ -28,6 +28,7 @@ import { Hud } from './hud';
 
 const MARCA = `<div class="marca">${LOGO}</div>`;
 /** El gas automático es solo para pantallas táctiles; con teclado se acelera a mano. */
+const PRUEBA = new URLSearchParams(location.search).has('prueba'), INTRO = new URLSearchParams(location.search).has('intro');
 const TACTIL = () => matchMedia('(pointer: coarse)').matches;
 const SUB: Partial<Record<Slot, string>> = { carroceria: 'Carrocería', defensaDelantera: 'Delantera', defensaTrasera: 'Trasera', faldones: 'Faldones', escape: 'Escape', rines: 'Diseño', colorRines: 'Color', focosDelanteros: 'Delanteros', focosTraseros: 'Traseros', tinteFocos: 'Tinte luz', tinteTraseros: 'Tinte atrás', cofre: 'Cofre', espejos: 'Espejos' };
 /** Encuadre por categoría: [giro del coche, altura, distancia, altura de mira]. */
@@ -166,15 +167,28 @@ export class App {
     const semilla = modo === 'contrarreloj' ? t.semilla : (Date.now() & 0xffffff); let riv: Rival[] = rev ?? []; if (!rev && modo !== 'contrarreloj' && !fant) { const sala = await multijugador.creaSala({ modo, plazas: modo === 'versus' ? 2 : 4, semilla }); riv = sala.participantes.map((p) => ({ nombre: p.nombre, setup: p.setup, habilidad: p.habilidad, bot: p.bot })); await sala.esperaSalida(); }
     const f = modo === 'contrarreloj' || fant ? leeFantasma(t.id) : null; this.ult = { modo, t, fant, rivales: riv }; const c = (this.carrera = new Carrera({ modo, track: this.pista(t), tramo: t.id, semilla: modo === 'contrarreloj' || fant ? t.semilla : semilla, densidad: t.densidad, jugador: { nombre: datos.ajustes.nombre, setup: datos.setup }, rivales: riv, fantasma: f }));
     const v = new RaceView(this.r, c, this.ritmo.nivel); v.vibracion = datos.ajustes.vibracion; v.cam.vibra = !matchMedia('(prefers-reduced-motion: reduce)').matches; v.cam.aspecto(innerWidth, innerHeight); await v.prepara((p) => { ($(L, 'i') as HTMLElement).style.width = `${p * 100}%`; }); this.vista = v; audio.ambiente(t.pista === 'puente' ? 'mar' : 'ciudad');
+    if (!rev && v.cam.vibra && (!PRUEBA || INTRO)) await this.presenta(v, t.nombre); if (this.vista !== v) return;
     this.hud = new Hud(c, this.ent, { pausa: () => this.pausar(), rescate: () => c.rescata() }); this.ui.replaceChildren(this.hud.el); this.estado = 'carrera'; this.ent.activa = true; this.pausa = false; this.ritmo.reinicia(); this.cuadro = (dt) => this.corriendo(dt); try { this.wake = await (navigator as never as { wakeLock?: { request(k: string): Promise<never> } }).wakeLock?.request('screen') ?? null; } catch { this.wake = null; } if (!datos.ajustes.tutorial) this.tutorial();
   }
   private tFin = 0; private na = 0;
+  /** Presentación de los participantes. Un toque o una tecla la salta; al reintentar no se repite. */
+  private presenta(v: RaceView, tramo: string) {
+    return new Promise<void>((ok) => {
+      const E = v.elenco, e = h(`<div class="intro"><div class="franja"></div><div class="quien"></div><div class="franja abajo"><span>Toca para saltar</span></div></div>`), q = $(e, '.quien'); this.ui.replaceChildren(e); this.estado = 'intro'; let t = 0, ult = -1, listo = false, nf = 0;
+      const fin = () => { if (listo) return; listo = true; removeEventListener('keydown', salta); audio.motor(0, 0, 0, 0, false); v.frame(0); this.cuadro = () => {}; ok(); }, salta = () => { if (t > 0.25) fin(); }; e.addEventListener('pointerdown', salta); addEventListener('keydown', salta);
+      this.cuadro = (dt) => {
+        if (this.vista !== v) { fin(); return; } t += Math.min(dt, 0.05); v.frame(dt); const r = v.presenta(t);
+        if (r.i !== ult) { ult = r.i; const c = E[r.i]; q.innerHTML = c ? `<div class="ficho"><b class="num">${r.i + 1}</b><div><h2>${esc(c.nombre)}</h2><p class="firma">${esc(piezaDe(c.setup, 'carroceria').nombre)}</p><small>${c === this.carrera!.yo ? 'Tú' : 'BOT'}</small></div></div>` : `<div class="ficho sola"><h2>${esc(tramo)}</h2></div>`; }
+        if (!(nf++ % 2)) { const g = r.i < E.length ? Math.max(0, Math.sin(Math.min(1, r.u * 1.5) * Math.PI)) : 0.15; audio.motor(0.16 + g * 0.62, g, 0, 0, true); } this.r.render(v.scene, v.cam.cam); if (r.fin) fin();
+      };
+    });
+  }
   corriendo(dt: number) {
     const c = this.carrera!, v = this.vista!, H = this.hud!; if (!this.pausa) {
       const i = this.ent.lee(); c.update(dt, i); v.cam.atras = this.ent.atras; const s = c.yo.sim; if (!(this.na++ % 3)) audio.motor(s.rpm, i.gas, s.rapidez, s.slip, !s.dano.muerto);
       for (const a of c.avisos) {
         if (a.t === 'cuenta' && a.n <= 3) { audio.cuenta(a.n); H.pop(`<div class="num g">${a.n > 0 ? a.n : 'YA'}</div>`, 0.9); } if (a.t === 'cp') { audio.checkpoint(); H.pop(`<div class="num m">Control ${a.i}</div><div class="n">${reloj(a.tiempo)}</div>`); } if (a.t === 'estilo') { audio.estilo(a.combo); H.pop(`<div class="num m">+${a.pts}</div><div class="n">${a.contra ? 'Rebase en contra' : 'Rebase cercano'}${a.combo > 1 ? ` ×${a.combo}` : ''}</div>`, 1); }
-        if (a.t === 'atajo') H.pop(`<div class="num m">Atajo</div><div class="n">${esc(a.nombre)}. Cuidado con los vidrios.</div>`, 1.8); if (a.t === 'pits') { audio.checkpoint(); H.pop('<div class="num m">Como nuevo</div><div class="n">Llantas y motor</div>'); } if (a.t === 'rescate') H.pop('<div class="n">De vuelta a la pista</div>', 0.9); if (a.t === 'fuego') H.pop('<div class="num m">¡Se está quemando!</div><div class="n">Llega a la meta o entra a pits</div>', 2.6); if (a.t === 'fuera') H.pop(`<div class="n">${esc(a.nombre)} quedó fuera</div>`, 1.6); if (a.t === 'perdio') { this.ent.activa = false; this.ent.suelta(); H.mandos.el.classList.add('oculto'); H.pop('<div class="num m">Coche destruido</div>', 2.4); this.tFin = 2.7; } if (a.t === 'meta') { audio.meta(); H.pop('<div class="num g">META</div>', 2.4); this.tFin = 2.6; }
+        if (a.t === 'vuelo') { audio.estilo(2); H.pop(`<div class="num m">+${a.pts}</div><div class="n">Salto de ${a.s.toFixed(1)} s</div>`, 1.1); } if (a.t === 'atajo') H.pop(`<div class="num m">Atajo</div><div class="n">${esc(a.nombre)}. Cuidado con los vidrios.</div>`, 1.8); if (a.t === 'pits') { audio.checkpoint(); H.pop('<div class="num m">Como nuevo</div><div class="n">Llantas y motor</div>'); } if (a.t === 'rescate') H.pop('<div class="n">De vuelta a la pista</div>', 0.9); if (a.t === 'fuego') H.pop('<div class="num m">¡Se está quemando!</div><div class="n">Llega a la meta o entra a pits</div>', 2.6); if (a.t === 'fuera') H.pop(`<div class="n">${esc(a.nombre)} quedó fuera</div>`, 1.6); if (a.t === 'perdio') { this.ent.activa = false; this.ent.suelta(); H.mandos.el.classList.add('oculto'); H.pop('<div class="num m">Coche destruido</div>', 2.4); this.tFin = 2.7; } if (a.t === 'meta') { audio.meta(); H.pop('<div class="num g">META</div>', 2.4); this.tFin = 2.6; }
       } c.avisos.length = 0; for (const e of c.yo.sim.ev) if (e.t === 'ponchadura') H.pop('<div class="num m">Ponchadura</div><div class="n">Sigue hasta la meta o pasa por pits</div>', 2); if (c.estado === 'fin' && this.tFin > 0 && (this.tFin -= dt) <= 0) { if (c.perdio) this.derrota(); else this.resultados(); return; }
     } v.frame(this.pausa ? 0 : dt); H.update(dt); this.r.render(v.scene, v.cam.cam);
   }

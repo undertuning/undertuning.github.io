@@ -5,6 +5,8 @@ import type { Ruta, Track } from '../track/types';
 
 /** Piloto automático: usa la misma física y los mismos controles que el jugador. */
 export class Bot {
+  /** Carril de la parrilla: lo mantiene al arrancar y se abre poco a poco hacia su línea. */
+  carril: number | null = null;
   inp: CarInput = INPUT0(); ruta: Ruta; d = 0; private tD = 0; private r: Rng; private decid = new Set<string>(); atorado = 0;
   constructor(public sim: CarSim, private tr: Track, public habilidad: number, seed: number, private d0: number) { this.r = mulberry32(seed); this.ruta = tr.rutas[0]; this.d = d0; }
 
@@ -30,7 +32,7 @@ export class Bot {
       // frena si no hay hueco
       this.freno = 0; for (const o of obs) if (Math.abs(o.d - pr.d) < 1.95 && o.ds > 2) { const ap = v - o.v; if (ap > 2 && o.ds - 5 < (ap * ap) / 26) this.freno = Math.max(this.freno, 0.9); }
     }
-    const look = 6 + v * (puente ? 0.62 : 0.42), m = P.en(pr.s + look, clamp(this.d, puente ? 3 : -9, puente ? 15.5 : 9)), ang = wrapAngle(Math.atan2(m.x - c.x, m.z - c.z) - c.yaw);
+    const look = 6 + v * (puente ? 0.62 : 0.42), sale = this.carril === null || R !== main ? 1 : clamp((avance - 20) / 90, 0, 1), linea = sale < 1 ? this.carril! + (this.d - this.carril!) * sale : this.d, m = P.en(pr.s + look, clamp(linea, puente ? 3 : -9, puente ? 15.5 : 9)), ang = wrapAngle(Math.atan2(m.x - c.x, m.z - c.z) - c.yaw);
     this.inp.steer = clamp(-ang * (puente ? 3.4 : 2.7) + c.yawRate * 0.12, -1, 1);
     // velocidad segura por curvatura dentro de la distancia de frenado
     let vs = 999; const ag = c.esp.agarre * (12.5 + 3 * this.habilidad) * (1 - 0.12 * c.nPonchadas);

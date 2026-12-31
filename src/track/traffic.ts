@@ -37,8 +37,10 @@ export class Trafico {
   private situa(q: Veh) {
     const m = this.tr.camino.en(q.s, q.d, TMP); q.x = m.x + q.ox; q.z = m.z + q.oz; q.y = m.y; q.yaw = m.yaw + (q.dir < 0 ? Math.PI : 0) + q.oyaw;
   }
-  step(dt: number) {
-    for (const q of this.v) {
+  /** En la cuenta regresiva nadie cruza la parrilla: los que están cerca de la salida esperan. */
+  step(dt: number, espera = false) {
+    const s0 = (this.tr as unknown as { s0: number }).s0; for (const q of this.v) {
+      if (espera && (q.s < 40 || q.s > this.L - 30 || Math.abs(q.s - s0) < 75)) { q.vact = 0; continue; } if (!q.golpeado && q.vact < q.v) q.vact = Math.min(q.v, q.vact + 5 * dt);
       if (q.golpeado) { // empujado: resbala, gira y se orilla detenido
         q.ox += q.vx * dt; q.oz += q.vz * dt; q.oyaw += q.w * dt; const k = Math.exp(-1.6 * dt); q.vx *= k; q.vz *= k; q.w *= Math.exp(-2 * dt); q.vact = damp(q.vact, 0, 1.3, dt);
       }

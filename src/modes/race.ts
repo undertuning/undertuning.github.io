@@ -13,7 +13,7 @@ export interface Rival { nombre: string; setup: Setup; habilidad: number; bot: b
 export interface Config { modo: Modo; track: Track; tramo: string; semilla: number; densidad?: number; jugador: { nombre: string; setup: Setup }; rivales: Rival[]; fantasma?: Fantasma | null }
 
 export interface Corredor { nombre: string; sim: CarSim; setup: Setup; bot: Bot | null; avance: number; max: number; cp: number; parciales: number[]; fin: number | null; pos: number; tVolcado: number; fuera: boolean }
-export type Aviso = { t: 'cuenta'; n: number } | { t: 'cp'; i: number; total: number; tiempo: number; dif: number | null } | { t: 'estilo'; pts: number; combo: number; contra: boolean } | { t: 'atajo'; nombre: string } | { t: 'pits' } | { t: 'rescate' } | { t: 'meta' } | { t: 'perdio' } | { t: 'fuego' } | { t: 'fuera'; nombre: string } | { t: 'contrario' };
+export type Aviso = { t: 'cuenta'; n: number } | { t: 'cp'; i: number; total: number; tiempo: number; dif: number | null } | { t: 'estilo'; pts: number; combo: number; contra: boolean } | { t: 'atajo'; nombre: string } | { t: 'pits' } | { t: 'rescate' } | { t: 'vuelo'; s: number; pts: number } | { t: 'meta' } | { t: 'perdio' } | { t: 'fuego' } | { t: 'fuera'; nombre: string } | { t: 'contrario' };
 
 export const PASO = 1 / 90;
 /** Sesión de carrera pura: paso fijo, sin dibujar. La usan el juego y las pruebas. */
@@ -24,28 +24,28 @@ export class Carrera {
     const tr = cfg.track; if (tr instanceof CityTrack) tr.reinicia();
     this.trafico = new Trafico(tr, cfg.semilla, cfg.densidad ?? 1);
     const nuevo = (nombre: string, setup: Setup, slot: number): Corredor => { const sim = new CarSim(especificacion(setup.piezas.carroceria)), p = tr.salida(slot); sim.coloca(p.x, p.y, p.z, p.yaw); sim.hint = tr.camino.proyecta(p.x, p.z).i; return { nombre, sim, setup, bot: null, avance: -5, max: -5, cp: 0, parciales: [], fin: null, pos: 1, tVolcado: 0, fuera: false }; };
-    const orden = cfg.rivales.length === 0 ? [0] : cfg.rivales.length === 1 ? [1, 0] : [2, 0, 1, 3];
+    const orden = cfg.rivales.length < 2 ? [1, 2] : [1, 0, 2, 3]; // todos en la misma línea; el jugador, en un carril del centro
     this.yo = nuevo(cfg.jugador.nombre, cfg.jugador.setup, orden[0]); this.corredores.push(this.yo);
-    cfg.rivales.forEach((r, i) => { const c = nuevo(r.nombre, r.setup, orden[i + 1]); const d0 = tr.id === 'puente' ? [7.4, 11, 14.6][i % 3] : [-1.5, 1.5, 2.2][i % 3]; c.bot = new Bot(c.sim, tr, r.habilidad, cfg.semilla + i * 77 + 5, d0); this.corredores.push(c); });
+    cfg.rivales.forEach((r, i) => { const c = nuevo(r.nombre, r.setup, orden[i + 1]); const d0 = tr.id === 'puente' ? [3.8, 11, 14.6][i % 3] : [-2.4, 1.2, 2.6][i % 3]; c.bot = new Bot(c.sim, tr, r.habilidad, cfg.semilla + i * 77 + 5, d0); c.bot.carril = tr.camino.proyecta(c.sim.x, c.sim.z).d; this.corredores.push(c); });
   }
   /** Avanza el tiempo real en pasos fijos; devuelve cuántos dio. */
   /** Pose anterior de cada coche, para interpolar el dibujo entre pasos fijos. */
-  prev: { x: number; y: number; z: number; yaw: number }[] = []; get alfa() { return this.acc / PASO; }
+  prev: { x: number; y: number; z: number; yaw: number; p: number; r: number; g: number }[] = []; get alfa() { return this.acc / PASO; }
   update(dt: number, inp: CarInput): number { this.acc = Math.min(this.acc + dt, 0.12); let n = 0; while (this.acc >= PASO) { this.acc -= PASO; this.step(PASO, inp); n++; } return n; }
 
   private sims: CarSim[] = []; private orden: Corredor[] = [];
   step(dt: number, inp: CarInput) {
     if (this.sims.length !== this.corredores.length) { this.sims = this.corredores.map((c) => c.sim); this.orden = [...this.corredores]; }
-    this.corredores.forEach((c, i) => { const p = (this.prev[i] ??= { x: 0, y: 0, z: 0, yaw: 0 }); p.x = c.sim.x; p.y = c.sim.y; p.z = c.sim.z; p.yaw = c.sim.yaw; }); this.t += dt; const tr = this.cfg.track;
+    this.corredores.forEach((c, i) => { const p = (this.prev[i] ??= { x: 0, y: 0, z: 0, yaw: 0, p: 0, r: 0, g: 0 }); p.x = c.sim.x; p.y = c.sim.y; p.z = c.sim.z; p.yaw = c.sim.yaw; p.p = c.sim.pitch; p.r = c.sim.roll; p.g = c.sim.piso; }); this.t += dt; const tr = this.cfg.track;
     if (this.estado === 'cuenta') {
       const n = Math.ceil(-this.t); if (n < this.nCuenta) { this.nCuenta = n; this.avisos.push({ t: 'cuenta', n }); }
       if (this.t >= 0) { this.estado = 'corriendo'; this.t = 0; }
     }
     const corre = this.estado !== 'cuenta', quieto = INPUT0(), sims = this.sims;
-    this.trafico.step(dt);
+    this.trafico.step(dt, !corre);
     for (const c of this.corredores) {
       let i = c.bot ? c.bot.step(dt, c.avance, this.trafico, sims, c.avance - this.yo.avance) : inp;
-      if (!corre) i = { ...quieto, freno: 0, mano: true }; else if (c.fin !== null) i = { steer: i.steer, gas: 0, freno: c.sim.vel > 4 ? 0.45 : 0, mano: false };
+      if (!corre) { i = { ...quieto, freno: 0, mano: true }; if (c.bot) c.bot.atorado = 0; } else if (c.fin !== null) i = { steer: i.steer, gas: 0, freno: c.sim.vel > 4 ? 0.75 : 0, mano: false };
       this.rebufo(c, dt); c.sim.step(dt, i, tr);
       const tocados = this.trafico.choca(c.sim); if (c === this.yo && tocados.length) { this.combo = 0; tocados.forEach((q) => this.cerca.set(q.id, 1e9)); }
     }
@@ -53,7 +53,7 @@ export class Carrera {
     for (const c of this.corredores) { this.progreso(c, dt); this.revisaMotor(c); }
     const o = this.orden.sort((a, b) => (a.fin ?? 1e9) - (b.fin ?? 1e9) || +a.fuera - +b.fuera || b.avance - a.avance); o.forEach((c, i) => (c.pos = i + 1));
     if (corre && this.yo.fin === null) { this.rebasesCercanos(dt); const s = this.yo.sim; this.grab.graba(this.t, s.x, s.y, s.z, s.yaw); }
-    for (const e of this.yo.sim.ev) if (e.t === 'golpe' && e.f > 3) this.golpes++;
+    for (const e of this.yo.sim.ev) if (e.t === 'golpe' && e.f > 3) this.golpes++; else if (e.t === 'aterriza' && corre && this.yo.fin === null && this.yo.sim.vuelo > 0.5 && !this.yo.sim.volcado) { const pts = Math.round(this.yo.sim.vuelo * 5) * 50; this.estilo += pts; this.avisos.push({ t: 'vuelo', s: this.yo.sim.vuelo, pts }); }
   }
   /** Daño crítico: el coche se queda parado y quien lo maneja pierde. Vale igual para el jugador y los bots. */
   private revisaMotor(c: Corredor) {

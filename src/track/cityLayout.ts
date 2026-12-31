@@ -81,11 +81,11 @@ export const PITS: Pits[] = [{ x: 45, z: 720, rx: 7, rz: 5 }, { x: 640, z: 330, 
   // ---- Atajo 2: callejón de las rampas (z = 510, x 300 -> 520)
   RAMPAS.push({ x: 372, z: 508.4, yaw: HP, l: 7, w: 3.7, h0: 0, h1: 1.45, tipo: 'madera' }, { x: 452, z: 511.7, yaw: HP, l: 8, w: 3.7, h0: 0, h1: 1.8, tipo: 'madera' });
   VIDRIOS.push({ x: 374, z: 512.2, r: 1.7 }, { x: 412, z: 508.4, r: 1.7 }, { x: 456, z: 508, r: 1.7 });
-  for (const [x, s] of [[336, 1], [352, -1], [398, 1], [428, -1], [478, 1], [498, -1]]) { S(x, 510 + s * 3.85, HP, 1.15, 0.7, 1.4, 'contenedor'); T(x + 2.7, 510 + s * 3.7, 'bolsa'); T(x - 2.4, 510 + s * 3.1, 'carton'); T(x + 3.6, 510 + s * 3, 'bolsa'); }
+  for (const [x, s] of [[336, 1], [352, -1], [398, 1], [428, -1], [478, -1], [498, 1]]) { S(x, 510 + s * 3.85, HP, 1.15, 0.7, 1.4, 'contenedor'); T(x + 2.7, 510 + s * 3.7, 'bolsa'); T(x - 2.4, 510 + s * 3.1, 'carton'); T(x + 3.6, 510 + s * 3, 'bolsa'); }
   for (let x = 328; x < 505; x += 10) T(x + r() * 5, 510 + (r() - 0.5) * 6.5, r() < 0.5 ? 'papel' : 'carton');
   // ---- Atajo 3: zona industrial (x = 640, z 760 -> 300): contenedores en zigzag y muelle de carga
   for (const [x, z] of [[635.6, 712], [644.6, 676], [644.6, 663.2], [635.4, 626], [635.4, 400], [644.7, 366]]) S(x, z, 0, 6.1, 1.25, 2.6, 'conteinerMar');
-  RAMPAS.push({ x: 643.6, z: 574, yaw: Math.PI, l: 9, w: 4.6, h0: 0, h1: 1.3, tipo: 'madera' }, { x: 643.6, z: 547.5, yaw: Math.PI, l: 44, w: 6.2, h0: 1.3, h1: 1.3, tipo: 'muelle' });
+  RAMPAS.push({ x: 643.6, z: 574, yaw: Math.PI, l: 9, w: 6.2, h0: 0, h1: 1.3, tipo: 'madera' }, { x: 643.6, z: 547.5, yaw: Math.PI, l: 44, w: 6.2, h0: 1.3, h1: 1.3, tipo: 'muelle' });
   RAMPAS.push({ x: 637.5, z: 470, yaw: Math.PI, l: 8, w: 4, h0: 0, h1: 1.7, tipo: 'madera' });
   VIDRIOS.push({ x: 636, z: 560, r: 2 }, { x: 643, z: 470, r: 2 }, { x: 643.5, z: 446, r: 1.8 }, { x: 636, z: 590, r: 1.6 });
   for (const [x, z] of [[633.3, 540], [633.4, 531], [646.8, 500], [633.3, 440], [646.8, 425]]) S(x, z, r() * 0.4, 0.75, 0.75, 1.4, 'caja');

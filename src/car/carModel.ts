@@ -15,7 +15,7 @@ import type { Damage, Dent, Desprendible } from './damage';
 import { clonaGLB, tieneGLB } from './glb';
 
 const ACABADO: Record<string, [number, number, number]> = { brillante: [0.25, 0.3, 0], metalizado: [0.62, 0.34, 0], mate: [0.1, 0.78, 0], perla: [0.45, 0.28, 0.85] };
-const E = new Euler(), Q = new Quaternion(), V = new Vector3(), M0 = new Matrix4(), M1 = new Matrix4(), M2 = new Matrix4();
+const E = new Euler(), Q = new Quaternion(), QC = new Quaternion(), V = new Vector3(), M0 = new Matrix4(), M1 = new Matrix4(), M2 = new Matrix4();
 const wheelGeo = new Map<string, BufferGeometry>();
 
 /** Anclas por slot. Un GLB se cuelga aquí con su propio origen en (0,0,0) del ancla. */
@@ -166,7 +166,13 @@ export class CarModel {
   setNoche(n: number) { this.noche = n; this.beam.visible = n > 0.1; (this.beam.material as MeshBasicMaterial).opacity = 0.42 * n; }
   setFaros(on: boolean) { this.beam.visible = on && this.noche > 0.1; }
   /** Sombra larga del atardecer: se estira en contra del sol. */
-  sombra(dx: number, dz: number, largo: number) { this.shadow.scale.set(1, 1, largo); this.shadow.position.x = dx; this.shadow.position.z = dz; }
+  /** La sombra y el neón se quedan en el piso cuando el coche vuela: es lo que deja leer la altura. */
+  apoya(alt: number, pitch: number, roll: number) {
+    const a = Math.max(0, alt), k = 1 + a * 0.1; this.shadow.position.y = 0.03 - alt; this.glow.position.y = 0.045 - alt; this.beam.position.y = 0.05 - alt; this.shadow.rotation.set(pitch, 0, roll); this.glow.rotation.set(pitch, 0, roll);
+    this.shadow.scale.set(k, 1, this.largoS * k); this.glow.scale.set(k, 1, k); (this.shadow.material as MeshBasicMaterial).opacity = 0.66 / (1 + a * 0.35); (this.glow.material as MeshBasicMaterial).opacity = 0.95 / (1 + a * 0.6);
+  }
+  private largoS = 1;
+  sombra(dx: number, dz: number, largo: number) { this.largoS = largo; this.shadow.scale.set(1, 1, largo); this.shadow.position.x = dx; this.shadow.position.z = dz; }
 
   private track(m: Mesh) { this.def.push({ mesh: m, base: (m.geometry.getAttribute('position').array as Float32Array).slice() }); }
 
@@ -222,11 +228,11 @@ export class CarModel {
   }
 
   /** steer en rad, v en m/s, tires = ponchada por rueda. */
-  update(dt: number, v: number, steer: number, flat: boolean[], roll: number, pitch: number, heave = 0) {
+  update(dt: number, v: number, steer: number, flat: boolean[], roll: number, pitch: number, heave = 0, eje?: { roll: number; pitch: number; y: number; cae: number[] }) {
     this.rot = (this.rot + (v / this.ry) * dt) % (Math.PI * 200);
     for (let i = 0; i < 4; i++) {
       const f = flat[i], d = i < 2 ? 0 : 1, izq = i % 2 === 0; E.set(0, (izq ? 0 : Math.PI) + (d ? 0 : steer), 0); Q.setFromEuler(E); E.set((izq ? 1 : -1) * this.rot + (f ? Math.sin(this.rot * 2) * 0.05 : 0), 0, 0); // el giro va primero, la dirección después
-      V.set(izq ? this.rx[d] : -this.rx[d], this.ry * (f ? 0.8 : 1), this.rz[d]); M1.makeRotationFromEuler(E); M0.makeScale(this.rs[0] * (f ? 1.16 : 1), this.rs[1], this.rs[1]); M1.multiply(M0); M0.makeRotationFromQuaternion(Q); if (f) { M2.makeScale(1, 0.84, 1); M0.premultiply(M2); } M0.multiply(M1).setPosition(V); this.ruedas.setMatrixAt(i, M0);
+      V.set(izq ? this.rx[d] : -this.rx[d], this.ry * (f ? 0.8 : 1) + (eje ? eje.cae[i] : 0), this.rz[d]); if (eje) { E.set(eje.pitch, 0, eje.roll); QC.setFromEuler(E); V.applyQuaternion(QC); V.y += eje.y; Q.premultiply(QC); } M1.makeRotationFromEuler(E); M0.makeScale(this.rs[0] * (f ? 1.16 : 1), this.rs[1], this.rs[1]); M1.multiply(M0); M0.makeRotationFromQuaternion(Q); if (f) { M2.makeScale(1, 0.84, 1); M0.premultiply(M2); } M0.multiply(M1).setPosition(V); this.ruedas.setMatrixAt(i, M0);
     }
     this.ruedas.instanceMatrix.needsUpdate = true;
     const sink = 0.035, r = ((flat[1] ? 1 : 0) + (flat[3] ? 1 : 0) - (flat[0] ? 1 : 0) - (flat[2] ? 1 : 0)) * sink, p = ((flat[0] ? 1 : 0) + (flat[1] ? 1 : 0) - (flat[2] ? 1 : 0) - (flat[3] ? 1 : 0)) * sink * 0.5;

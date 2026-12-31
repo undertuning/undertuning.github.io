@@ -7,7 +7,7 @@ import type { Track } from '../track/types';
  * este módulo no importa nada de src/tuning, y hay una prueba que lo vigila.
  */
 export const CAR = {
-  VMAX: 69, ACEL: 11.5, FRENO: 19, REVERSA: 9, GRAV: 13.5, LARGO: 2.12, ANCHO: 0.92,
+  VMAX: 69, ACEL: 11.5, FRENO: 19, REVERSA: 9, GRAV: 16, LARGO: 2.12, ANCHO: 0.92,
   AGARRE: 9.5, AGARRE_DRIFT: 2.1, GLAT: 17, MASA: 1,
 } as const;
 
@@ -25,7 +25,8 @@ export type Evento =
 
 /** Inercia de giro por unidad de masa de una caja de 4.24 por 1.84 m, en m². */
 const INERCIA = 1.78;
-const ALT = [0, 0, 0, 0], RELACION = [0, 0.16, 0.3, 0.46, 0.64, 0.84, 1.3];
+/** Media distancia entre ejes, media vía y cuánto cuelga la suspensión, en m. */
+const EJE = 1.27, VIA = 0.78, CUELGA = 0.12, YC = [0, 0, 0, 0], WC = [0, 0, 0, 0], VG = [0, 0, 0, 0], RELACION = [0, 0.16, 0.3, 0.46, 0.64, 0.84, 1.3];
 export class CarSim {
   constructor(public esp: Especificacion = ESP_BASE) {}
   /** Segundos de descontrol tras un golpe fuerte: las llantas patinan y el volante casi no responde. */
@@ -36,7 +37,9 @@ export class CarSim {
   llantas = [1, 1, 1, 1]; ponchadas = [false, false, false, false];
   dano = new Damage(); ev: Evento[] = [];
   /** Índice de búsqueda sobre el camino (acelera la proyección). */
-  hint = 0; lado = 1; enAire = 0; tVuelco = 0; accel = 0; curbT = 0;
+  hint = 0; lado = 1; enAire = 0; tVuelco = 0; accel = 0;
+  /** Altura del piso bajo cada llanta y su promedio; duración del último vuelo. */
+  hs = [0, 0, 0, 0]; piso = 0; vuelo = 0; private nuevo = true;
 
   get f(): [number, number] { return [Math.sin(this.yaw), Math.cos(this.yaw)]; }
   get vel() { return this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw); }
@@ -44,7 +47,7 @@ export class CarSim {
   get nPonchadas() { const p = this.ponchadas; return (p[0] ? 1 : 0) + (p[1] ? 1 : 0) + (p[2] ? 1 : 0) + (p[3] ? 1 : 0); }
 
   coloca(x: number, y: number, z: number, yaw: number, v = 0) {
-    Object.assign(this, { x, y, z, yaw, vx: Math.sin(yaw) * v, vz: Math.cos(yaw) * v, vy: 0, yawRate: 0, roll: 0, pitch: 0, rollV: 0, pitchV: 0, suelo: true, volcado: false, derrape: false, steer: 0, tVuelco: 0 });
+    Object.assign(this, { x, y, z, yaw, vx: Math.sin(yaw) * v, vz: Math.cos(yaw) * v, vy: 0, yawRate: 0, roll: 0, pitch: 0, rollV: 0, pitchV: 0, suelo: true, volcado: false, derrape: false, steer: 0, tVuelco: 0, enAire: 0, piso: y }); this.hs = [y, y, y, y]; this.nuevo = true;
   }
   reparaLlantas() { this.llantas = [1, 1, 1, 1]; this.ponchadas = [false, false, false, false]; }
 
@@ -97,7 +100,7 @@ export class CarSim {
       this.slip = damp(this.slip, clamp(Math.abs(vl) / 9 + (inp.mano && av > 6 ? 0.35 : 0), 0, 1), 10, dt);
       if (this.slip > 0.25) for (const i of [2, 3]) this.danaLlanta(i, this.slip * dt * 0.0105);
       for (let i = 0; i < 4; i++) if (this.ponchadas[i] && av > 4) this.yawRate += Math.sin((this.x + this.z) * 2.3) * 0.02;
-    } else { this.slip = damp(this.slip, 0, 6, dt); this.accel = damp(this.accel, 0, 6, dt); if (this.volcado) { vf *= Math.exp(-1.5 * dt); vl *= Math.exp(-1.8 * dt); this.yawRate *= Math.exp(-1.2 * dt); } }
+    } else { this.slip = damp(this.slip, 0, 6, dt); this.accel = damp(this.accel, 0, 6, dt); if (!this.volcado) this.yawRate = damp(this.yawRate, -this.steer * 0.5, 1.8, dt); if (this.volcado) { vf *= Math.exp(-1.5 * dt); vl *= Math.exp(-1.8 * dt); this.yawRate *= Math.exp(-1.2 * dt); } }
 
     this.yaw = wrapAngle(this.yaw + this.yawRate * dt);
     const s2 = Math.sin(this.yaw), c2 = Math.cos(this.yaw);
@@ -111,33 +114,50 @@ export class CarSim {
     const m = Math.abs(vf) / (CAR.VMAX * E.vmax), g = RELACION;
     let q = 1; while (q < 5 && m > g[q]) q++; this.marcha = q;
     const r = clamp((m - g[q - 1] * 0.72) / (g[q] - g[q - 1] * 0.72), 0, 1.05);
-    this.rpm = damp(this.rpm, 0.16 + r * 0.8 + (this.derrape ? 0.12 : 0) + (inp.gas && Math.abs(vf) < 1 ? 0.4 : 0), 9, dt);
+    this.rpm = damp(this.rpm, 0.16 + r * 0.8 + (this.derrape ? 0.12 : 0) + (inp.gas && Math.abs(vf) < 1 ? 0.4 : 0) + (inp.gas && !this.suelo ? 0.2 : 0), 9, dt);
   }
 
+  /**
+   * Altura e inclinación. Cada esquina cae por su cuenta y el piso la detiene; después se reajustan para que
+   * las cuatro formen un plano rígido. De ahí sale solo todo el salto: las llantas delanteras dejan la rampa
+   * primero, las traseras siguen subiendo, el coche conserva la inclinación con la que salió y al caer
+   * apoya un eje y luego el otro.
+   */
   private vertical(dt: number, tr: Track) {
-    const h = ALT, sy = Math.sin(this.yaw), cy = Math.cos(this.yaw); for (let i = 0; i < 4; i++) { const lx = i % 2 === 0 ? 0.78 : -0.78, lz = i < 2 ? 1.31 : -1.23; h[i] = tr.suelo(this.x + cy * lx + sy * lz, this.z - sy * lx + cy * lz, this.y, this).h; }
-    const avg = (h[0] + h[1] + h[2] + h[3]) / 4, front = (h[0] + h[1]) / 2, back = (h[2] + h[3]) / 2, left = (h[0] + h[2]) / 2, right = (h[1] + h[3]) / 2;
-    const tp = -Math.atan2(front - back, 2.54), tr2 = clamp(Math.atan2(left - right, 1.56), -0.6, 0.6);
-    if (this.suelo) {
-      const vg = clamp((avg - this.y) / dt, -30, 30), libre = this.vy - CAR.GRAV * dt;
-      if (avg < this.y - 0.03 && vg < libre - 0.6) { // el piso cae más rápido que la gravedad: vuela
-        this.suelo = false; this.enAire = 0; this.vy = Math.max(this.vy, libre); this.y += this.vy * dt; this.ev.push({ t: 'salto' });
-        this.pitchV = clamp(this.pitchV, -0.7, 0.5); this.rollV = clamp(this.rollV, -1.15, 1.15);
-      } else {
-        this.vy = damp(this.vy, vg, 30, dt); this.y = avg;
-        const p0 = this.pitch, r0 = this.roll; this.pitch = damp(this.pitch, tp, 14, dt); this.roll = damp(this.roll, this.volcado ? this.roll : tr2, this.volcado ? 0 : 14, dt);
-        this.pitchV = (this.pitch - p0) / dt; this.rollV = (this.roll - r0) / dt;
-      }
+    const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), h = this.hs, primera = this.nuevo; this.nuevo = false;
+    this.vy -= CAR.GRAV * dt; this.y += this.vy * dt; this.pitch += this.pitchV * dt; this.roll += this.rollV * dt;
+    const libre = this.volcado || Math.abs(this.roll) > 1.05, sp = Math.sin(this.pitch), sr = libre ? 0 : Math.sin(this.roll);
+    for (let i = 0; i < 4; i++) {
+      const kx = i % 2 === 0 ? 1 : -1, kz = i < 2 ? 1 : -1, wx = this.x + cy * kx * VIA + sy * kz * EJE, wz = this.z - sy * kx * VIA + cy * kz * EJE;
+      YC[i] = this.y - sp * EJE * kz + sr * VIA * kx; WC[i] = this.vy - this.pitchV * EJE * kz + (libre ? 0 : this.rollV * VIA * kx);
+      const g = tr.suelo(wx, wz, YC[i] + 0.1, this), d = primera ? 0 : g.h - h[i]; h[i] = g.h;
+      VG[i] = g.gx !== undefined ? g.gx * this.vx + g.gz! * this.vz : Math.abs(d) > 0.07 ? 0 : d / dt; // un escalón (banqueta) se sube, no lanza
+    }
+    this.piso = (h[0] + h[1] + h[2] + h[3]) / 4;
+    if (libre) { // de costado o de techo
+      if (this.y <= this.piso) { const f = -this.vy; this.y = this.piso; this.vy = 0; this.pitchV = 0; this.rollV = 0; this.suelo = true; this.enAire = 0; if (!this.volcado) { this.ev.push({ t: 'aterriza', f }); this.vuelca(f); } }
+      if (this.volcado) { this.tVuelco += dt; this.pitch = damp(this.pitch, 0, 6, dt); this.roll = damp(this.roll, Math.sign(this.roll || 1) * Math.PI, 6, dt); } return;
+    }
+    let imp = 0, toca = false;
+    for (let k = 0; k < 4; k++) {
+      let hay = false; for (let i = 0; i < 4; i++) if (YC[i] < h[i]) { hay = toca = true; YC[i] = h[i]; if (WC[i] < VG[i]) { const q = VG[i] - WC[i]; imp = Math.max(imp, q); WC[i] = VG[i] + (q > 2.5 ? q * 0.1 : 0); } }
+      if (!hay) break; const t = (YC[0] - YC[1] - YC[2] + YC[3]) / 4, u = (WC[0] - WC[1] - WC[2] + WC[3]) / 4; for (let i = 0; i < 4; i++) { const q = i === 0 || i === 3 ? 1 : -1; YC[i] -= t * q; WC[i] -= u * q; }
+    }
+    if (toca) {
+      this.y = (YC[0] + YC[1] + YC[2] + YC[3]) / 4; this.vy = (WC[0] + WC[1] + WC[2] + WC[3]) / 4;
+      this.pitch = Math.asin(clamp((YC[2] + YC[3] - YC[0] - YC[1]) / (4 * EJE), -0.9, 0.9)); this.pitchV = clamp((WC[2] + WC[3] - WC[0] - WC[1]) / (4 * EJE), -1.6, 1.6);
+      this.roll = Math.asin(clamp((YC[0] + YC[2] - YC[1] - YC[3]) / (4 * VIA), -0.9, 0.9)); this.rollV = clamp((WC[0] + WC[2] - WC[1] - WC[3]) / (4 * VIA), -4.4, 4.4);
+    }
+    // las llantas cuelgan hasta CUELGA metros: con eso basta para seguir pisando en crestas y banquetas
+    let n = 0; for (let i = 0; i < 4; i++) if (YC[i] - h[i] < CUELGA) n++;
+    if (n >= 2) {
+      if (this.enAire > 0.14) { if (toca) { this.ev.push({ t: 'aterriza', f: imp }); this.vuelo = this.enAire; this.enAire = 0; if (imp > 8) for (let i = 0; i < 4; i++) this.danaLlanta(i, (imp - 8) * 0.016); } else this.enAire += dt; } else this.enAire = 0; this.suelo = true;
     } else {
-      this.enAire += dt; this.vy -= CAR.GRAV * dt; this.y += this.vy * dt; this.pitch += this.pitchV * dt; this.roll += this.rollV * dt; this.pitchV += 0.25 * dt;
-      if (this.y <= avg) {
-        const f = -this.vy + Math.max(0, (avg - this.y) / 0.5); this.y = avg; this.suelo = true; this.ev.push({ t: 'aterriza', f });
-        if (Math.abs(wrapAngle(this.roll)) > 1.05) this.vuelca(f);
-        else if (f > 7) { for (let i = 0; i < 4; i++) this.danaLlanta(i, (f - 7) * 0.016); }
-        this.vy = 0; this.rollV = this.pitchV = 0;
+      const antes = this.enAire; this.suelo = false; this.enAire += dt; if (antes <= 0.14 && this.enAire > 0.14) this.ev.push({ t: 'salto' });
+      if (n === 0 && Math.abs(this.rollV) < 2.4) { // en el aire la nariz sigue la trayectoria y el coche se nivela para caer parejo
+        const vf = this.vel, obj = clamp(-Math.atan2(this.vy, Math.max(9, Math.abs(vf))) * 0.8, -0.24, 0.13) * (vf < 0 ? -1 : 1); this.pitchV += ((obj - this.pitch) * 20 - 8 * this.pitchV) * dt; this.rollV += (-this.roll * 24 - 8 * this.rollV) * dt;
       }
     }
-    if (this.volcado) { this.tVuelco += dt; this.roll = damp(this.roll, Math.sign(this.roll || 1) * Math.PI, 6, dt); }
   }
   vuelca(f: number) {
     if (this.volcado) return; this.volcado = true; this.tVuelco = 0; this.derrape = false;
@@ -166,7 +186,7 @@ export class CarSim {
       const ardia = this.dano.fuego, zona = this.dano.hit(lx, 0.55, lz, nlx, 0, nlz, f); if (this.dano.fuego && !ardia) this.ev.push({ t: 'fuego' });
       this.ev.push({ t: 'golpe', f, zona, x: px, y: this.y + 0.55, z: pz, nx, nz, contra });
       if (f > 5) for (let i = 0; i < 4; i++) { const wx = i % 2 === 0 ? 0.78 : -0.78, wz = i < 2 ? 1.31 : -1.23, d = Math.hypot(wx - lx, wz - lz); if (d < 1.1) this.danaLlanta(i, (f - 4) * 0.014 * (1.3 - d)); }
-      if (f > 21 && this.suelo && Math.abs(nlx) > 0.45 && contra !== 'trafico') { this.suelo = false; this.enAire = 0; this.vy = 4.6; this.y += 0.05; this.rollV = -Math.sign(nlx) * 4.2; this.pitchV = 0; }
+      if (f > 21 && this.suelo && Math.abs(nlx) > 0.45 && contra !== 'trafico') { this.suelo = false; this.enAire = 0.15; this.vy = 5; this.y += 0.12; this.rollV = -Math.sign(nlx) * 4.2; this.pitchV = 0; }
     } else if (Math.abs(vt) > 8) this.ev.push({ t: 'roce', x: px, y: this.y + 0.45, z: pz, f: Math.abs(vt) });
     return f;
   }

@@ -1,7 +1,8 @@
 import type { CarSim } from '../car/physics';
 
 export type TrackId = 'puente' | 'ciudad';
-export interface Suelo { h: number; borde: boolean }
+/** `gx`,`gz`: pendiente cuando se pisa una rampa; así las llantas saben con qué velocidad las empuja hacia arriba. */
+export interface Suelo { h: number; borde: boolean; gx?: number; gz?: number }
 export interface Muestra { x: number; y: number; z: number; yaw: number; k: number }
 
 /** Contrato entre la pista (lógica pura) y el resto del juego. */
