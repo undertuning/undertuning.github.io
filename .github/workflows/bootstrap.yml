@@ -1,0 +1,25 @@
+name: Bootstrap UNDERTUNING
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  importar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descargar y descomprimir la entrega
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download bootstrap --pattern 'UNDERTUNING.zip' --dir /tmp/entrega
+          unzip -q /tmp/entrega/UNDERTUNING.zip -d /tmp/entrega/extraido
+          rsync -a /tmp/entrega/extraido/undertuning/ ./
+          rm -f .github/workflows/bootstrap.yml
+      - name: Confirmar el proyecto completo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Publica la base jugable de UNDERTUNING"
+          git push origin HEAD:main
