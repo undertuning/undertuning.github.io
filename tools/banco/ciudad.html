@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#222}canvas{display:block}</style><script type="module">
+import * as T from 'three';
+import { CarModel } from '/src/car/carModel.ts'; import { Damage } from '/src/car/damage.ts'; import { Efectos } from '/src/game/fx.ts';
+import { setupAleatorio } from '/src/tuning/setup.ts'; import { entorno, LucesCoche } from '/src/game/envmap.ts';
+import { CityScene } from '/src/track/cityScene.ts'; import { CityTrack } from '/src/track/cityTrack.ts'; import { relieve } from '/src/track/cityLayout.ts';
+const q=new URLSearchParams(location.search), N=(k,d)=>+(q.get(k)??d); const r=new T.WebGLRenderer({antialias:true}); r.setSize(innerWidth,innerHeight); document.body.append(r.domElement);
+const t0=performance.now(); const es=new CityScene(new CityTrack()); for(const p of es.construye()); const t1=performance.now();
+const s=new T.Scene(); s.environment=entorno(r,'noche'); s.environmentIntensity=.9; const l=new LucesCoche('noche'); s.add(l,es.group);
+const cx=N('cx',109), cz=N('cz',320), cy=relieve(cx,cz), ya=N('ya',3.6);
+const c=new CarModel(setupAleatorio(3,{pintura:'paint_plata',neon:q.get('neon')||'neon_magenta',colorRines:'rincolor_plata',spoiler:q.get('sp')||'spoiler_cola',vinil:'vinil_nada',carroceria:'body_kitsune',vidrios:'vidrio_oscuro',cofre:'cofre_liso',defensaDelantera:'def_del_drift'}));
+c.root.position.set(cx,cy,cz); c.root.rotation.y=ya; c.update(0,0,N('st',.45),[false,false,false,false],0,0); s.add(c.root); const d=new Damage(); if(q.get('dmg')!=='0'){d.hit(.1,.5,2.2,0,0,-1,12);} c.syncDamage(d);
+l.sigue(cx,cy,cz,[[-4,8,3],[5,5,-6]]); const ls=(es.luces.cerca(cx,cz)||[]).map(o=>({o,k:Math.hypot(o.x-cx,o.z-cz)})).sort((a,b)=>a.k-b.k).slice(0,2); ls.forEach(({o},i)=>{const p=l.neon[i];p.position.set(o.x,o.y,o.z);p.color.setRGB(o.r,o.g,o.b);p.intensity=30;});
+const fx=new Efectos(true); s.add(fx.group); for(let i=0;i<20;i++){for(const w of [2,3]){const a=ya, lx=w==2?.8:-.8; const X=cx+Math.cos(a)*lx-Math.sin(a)*1.3, Z=cz-Math.sin(a)*lx-Math.cos(a)*1.3; fx.humo(X,cy,Z,-Math.sin(a)*5.5,-Math.cos(a)*5.5,.8);} if(i>21)fx.chispas(cx-Math.sin(a0())*2,cy+.3,cz-Math.cos(a0())*2,16); fx.update(.04);} function a0(){return ya}
+if(d.humo>0||q.get('hm'))for(let i=0;i<9;i++){fx.humo(cx+Math.sin(ya)*1.6,cy+.8,cz+Math.cos(ya)*1.6,0,0,.8,.34,3);fx.update(.05);} es.update(cx,cy,cz,0,true);
+const cam=new T.PerspectiveCamera(N('fov',62),innerWidth/innerHeight,.3,2600); cam.position.set(N('x',107.5),cy+N('h',1.9),N('z',312)); cam.lookAt(N('lx',110),cy+N('lh',1.6),N('lz',335));
+r.render(s,cam); document.title=JSON.stringify({...r.info.render,ms:Math.round(t1-t0),geo:r.info.memory.geometries}); window.ready=true;
+</script>

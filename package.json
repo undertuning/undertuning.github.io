@@ -1,0 +1,30 @@
+{
+  "name": "undertuning",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host --port 4173",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "capturas": "node tools/capturas.mjs",
+    "verificar": "node tools/verificar.mjs"
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "^6.0.2",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,28 @@
+import raw from './catalog.json';
+
+export const SLOTS = [
+  'carroceria', 'pintura', 'vinil', 'defensaDelantera', 'defensaTrasera', 'faldones', 'cofre', 'spoiler', 'espejos', 'rines', 'colorRines',
+  'llantas', 'focosDelanteros', 'focosTraseros', 'tinteFocos', 'tinteTraseros', 'vidrios', 'escape', 'neon', 'matricula',
+] as const;
+export type Slot = (typeof SLOTS)[number];
+export const CATEGORIAS = ['Pintura', 'Vinilos', 'Rines', 'Llantas', 'Defensas', 'Spoilers', 'Cofres', 'Fibra de carbono', 'Vidrios', 'Focos', 'Neón', 'Matrícula'] as const;
+export type Origen = 'gratis' | 'racha' | 'pack';
+
+export interface Pieza {
+  id: string; nombre: string; slot: Slot; categoria: string; precioMXN: number;
+  rareza: 'comun' | 'raro' | 'epico'; origen: Origen; dias?: number; pack?: string;
+  /** Apariencia, según el slot. Nada de esto lo lee la física. */
+  forma?: string; color?: string; color2?: string; acabado?: string; patron?: number; opacidad?: number;
+  /** Archivo GLB en public/models/ que sustituye la forma procedural. */
+  glb?: string;
+}
+export interface Pack { id: string; nombre: string; precioMXN: number; descripcion: string }
+
+export const PIEZAS = raw.piezas as Pieza[];
+export const PACKS = raw.packs as Pack[];
+const byId = new Map(PIEZAS.map((p) => [p.id, p]));
+export const pieza = (id: string) => byId.get(id);
+export const piezasDe = (slot: Slot) => PIEZAS.filter((p) => p.slot === slot);
+
+/** Slots con forma 3D: los que se pueden sustituir por un GLB. */
+export const SLOTS_3D: Slot[] = ['carroceria', 'defensaDelantera', 'defensaTrasera', 'faldones', 'cofre', 'spoiler', 'espejos', 'rines', 'llantas', 'focosDelanteros', 'focosTraseros', 'escape'];

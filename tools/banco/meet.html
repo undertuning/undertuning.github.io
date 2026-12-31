@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#222}canvas{display:block}</style><script type="module">
+import * as T from 'three'; import { LobbyScene } from '/src/modes/lobbyScene.ts'; import { GarageScene } from '/src/tuning/garageScene.ts'; import { setupAleatorio } from '/src/tuning/setup.ts'; import { entorno, LucesCoche } from '/src/game/envmap.ts';
+const q=new URLSearchParams(location.search), N=(k,d)=>+(q.get(k)??d); const r=new T.WebGLRenderer({antialias:true}); r.setSize(innerWidth,innerHeight); document.body.append(r.domElement); const s=new T.Scene();
+const cam=new T.PerspectiveCamera(N('fov',50),innerWidth/innerHeight,.3,2600); const t0=performance.now();
+if(q.get('g')){ const g=new GarageScene(setupAleatorio(5,{pintura:'paint_cian',cofre:'cofre_carbono',vinil:'vinil_nada',neon:'neon_magenta',spoiler:'spoiler_gt',carroceria:'body_kitsune'})); s.add(g.group,new LucesCoche('garaje')); s.environment=entorno(r,'garaje'); cam.position.set(N('x',0),N('h',1.7),N('z',7.2)); cam.lookAt(0,.6,0);} else {
+const P=['cian','morado','verde','turquesa','morado','grafito','naranja','perla','turquesa','cian','rojo'],NE=['magenta','morado','verde','naranja','morado','naranja','cian','magenta','verde','cian','magenta'];
+const l=new LobbyScene(P.map((p,i)=>({nombre:'x',bot:true,setup:setupAleatorio(i*7+3,{pintura:'paint_'+p,neon:'neon_'+NE[i],vinil:'vinil_nada',...(i<4?{cofre:'cofre_carbono',spoiler:'spoiler_gt',vidrios:'vidrio_medio',tinteFocos:'tinte_foco_blanco'}:{})})}))); s.add(l.group,new LucesCoche('noche')); s.environment=entorno(r,'noche'); cam.position.set(N('x',4.6),N('h',2.6),N('z',7.4)); cam.lookAt(N('lx',-3.6),N('lh',1.75),N('lz',-2)); }
+r.render(s,cam); document.title=JSON.stringify({...r.info.render,ms:Math.round(performance.now()-t0)}); window.ready=true;
+</script>

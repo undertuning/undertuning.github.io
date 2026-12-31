@@ -1,0 +1,132 @@
+import {
+  AdditiveBlending, Color, DoubleSide, FrontSide, GLSL3, MeshBasicMaterial, ShaderMaterial, Texture, Vector3,
+} from 'three';
+import { glowTexture, groundTexture, worldTextures } from './textures';
+
+/** Ambiente compartido (niebla direccional: más cálida hacia el sol). Colores en sRGB directo. */
+export const env = {
+  uFogA: { value: new Vector3(0.45, 0.28, 0.45) },
+  uFogB: { value: new Vector3(1, 0.7, 0.4) },
+  uFog: { value: new Vector3(60, 420, 1) }, // inicio, fin, máximo
+  uSun: { value: new Vector3(0, 0.05, 1) },
+  uTime: { value: 0 },
+};
+
+export const FOG_GLSL = /* glsl */ `
+uniform vec3 uFogA, uFogB, uFog, uSun;
+vec3 fogged(vec3 col, vec3 w){
+  vec3 d = w - cameraPosition; float l = length(d); d /= l;
+  float s = pow(max(dot(normalize(d.xz + 1e-5), normalize(uSun.xz)), 0.0), 9.0);
+  float f = smoothstep(uFog.x, uFog.y, l) * uFog.z;
+  return mix(col, mix(uFogA, uFogB, s), f);
+}`;
+
+let cache: {
+  tex: ReturnType<typeof worldTextures>; ground: Texture; glow: Record<string, Texture>;
+} | null = null;
+export const assets = () => (cache ??= {
+  tex: worldTextures(512), ground: groundTexture(512),
+  glow: { round: glowTexture('round'), cone: glowTexture('cone'), under: glowTexture('under'), beam: glowTexture('beam'), shadow: glowTexture('shadow') },
+});
+
+/** Material único del escenario: luz horneada en color × textura en capas. */
+export function worldMaterial(mirror = false, dim = 1): ShaderMaterial {
+  return new ShaderMaterial({
+    glslVersion: GLSL3,
+    uniforms: { ...env, uTex: { value: assets().tex }, uDim: { value: dim } },
+    side: mirror ? DoubleSide : FrontSide,
+    vertexShader: /* glsl */ `
+      in vec3 color; in vec4 uvl; out vec3 vC; out vec3 vUv; out vec3 vW;
+      void main(){
+        vC = color; vUv = uvl.xyz; vec4 w = modelMatrix * vec4(position, 1.0);
+        ${mirror ? 'w.y = min(2.0 * uvl.w - w.y, uvl.w) - 0.05;' : ''}
+        vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: /* glsl */ `
+      in vec3 vC; in vec3 vUv; in vec3 vW; out vec4 o; uniform sampler2DArray uTex; uniform float uDim;
+      ${FOG_GLSL}
+      void main(){
+        vec3 c = vC;
+        if (vUv.z < 14.5) {
+          vec4 t = texture(uTex, vUv);
+          if (t.a < 0.38) discard;
+          c *= t.rgb * 1.22;
+        }
+        o = vec4(fogged(c, vW) * uDim, 1.0);
+      }`,
+  });
+}
+
+/**
+ * Asfalto. uv = metros. En la ciudad es semitransparente: debajo se dibuja el
+ * escenario espejado, así los charcos reflejan el neón de verdad sin otra pasada.
+ */
+export function groundMaterial(o: { wet?: boolean; lines?: 'bridge' | 'none'; tint?: number } = {}): ShaderMaterial {
+  const m = new ShaderMaterial({
+    glslVersion: GLSL3,
+    uniforms: { ...env, uTex: { value: assets().ground }, uWet: { value: o.wet ? 1 : 0 }, uTint: { value: new Color(o.tint ?? 0xffffff).convertLinearToSRGB() } },
+    transparent: !!o.wet,
+    vertexShader: /* glsl */ `
+      in vec3 color; in vec4 uvl; out vec3 vC; out vec4 vUv; out vec3 vW;
+      void main(){ vC = color; vUv = uvl; vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: /* glsl */ `
+      in vec3 vC; in vec4 vUv; in vec3 vW; out vec4 o; uniform sampler2D uTex; uniform float uWet; uniform vec3 uTint;
+      ${FOG_GLSL}
+      float line(float x, float w){ float f = fwidth(x); return 1.0 - smoothstep(w - f, w + f, abs(x)); }
+      void main(){
+        vec3 T = texture(uTex, vW.xz / 21.0).rgb;
+        float g = texture(uTex, vW.zx / 6.3).g;
+        float g2 = texture(uTex, vW.xz / 1.9).g;
+        vec3 c = vC * uTint * (0.40 + 0.42 * T.g + 0.36 * g + 0.46 * g2);
+        c *= 1.0 - 0.42 * T.b;
+        ${o.lines === 'bridge' ? /* glsl */ `
+        // uv.x = distancia lateral d, uv.y = avance s
+        float d = vUv.x, s = vUv.y, a = abs(d);
+        float lane = (a - 2.0) / 3.6, near = fract(lane + 0.5) - 0.5;
+        float tracks = exp(-pow((abs(fract(lane) - 0.5) - 0.24) * 9.0, 2.0));
+        c *= 1.0 - 0.16 * tracks * (0.5 + 0.5 * T.g) * step(2.0, a) * step(a, 16.4);
+        float wear = 0.72 + 0.4 * g;
+        float dash = step(fract(s / 12.0), 0.36) * step(2.5, a) * step(a, 15.8);
+        float mk = line(near * 3.6, 0.11) * dash;
+        mk = max(mk, line(a - 1.95, 0.1)); mk = max(mk, line(a - 16.45, 0.12));
+        c = mix(c, vec3(0.93, 0.83, 0.80) * (0.55 + 0.6 * vC.r), clamp(mk * wear, 0.0, 1.0) * 0.85);
+        vec3 V = normalize(vW - cameraPosition); float gl = pow(max(dot(normalize(V.xz), normalize(uSun.xz)), 0.0), 14.0);
+        float gz = pow(1.0 - abs(V.y), 7.0);
+        c += vec3(1.0, 0.56, 0.26) * gl * gz * 0.55 * (0.55 + 0.6 * g);` : ''}
+        ${o.wet ? /* glsl */ `
+        // uv = (lateral, avance, tipo): tipo 1 = calle con raya central, 0 = liso
+        if (vUv.z > 0.5) {
+          float mk = line(vUv.x, 0.09) * step(fract(vUv.y / 9.0), 0.4);
+          mk = max(mk, line(abs(vUv.x) - vUv.w, 0.07));
+          c = mix(c, vec3(0.80, 0.77, 0.80) * (0.35 + 1.1 * vC), mk * (0.5 + 0.6 * g) * 0.8);
+        }
+        float p = smoothstep(0.32, 0.62, T.r + (g - 0.5) * 0.25);
+        vec3 V = normalize(vW - cameraPosition); float fr = pow(1.0 - abs(V.y), 3.0);
+        c *= 1.0 - 0.5 * p; c += vC * vC * smoothstep(0.56, 0.72, g2) * (1.0 - p) * fr * 0.9;
+        float a = mix(0.955 - 0.2 * fr * (0.5 + g), 0.5 - 0.22 * fr, p);
+        o = vec4(fogged(c, vW), a);` : 'o = vec4(fogged(c, vW), 1.0);'}
+      }`,
+  });
+  return m;
+}
+
+export const glowMaterial = (tex: string, opacity = 1) => new MeshBasicMaterial({
+  map: assets().glow[tex], blending: AdditiveBlending, transparent: true, depthWrite: false, opacity, fog: false, side: DoubleSide,
+});
+
+/** Halos y conos de luz horneados en una sola malla aditiva por zona. */
+export function haloMaterial(tex = 'round'): ShaderMaterial {
+  return new ShaderMaterial({
+    glslVersion: GLSL3, uniforms: { ...env, uTex: { value: assets().glow[tex] } },
+    transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide,
+    vertexShader: `in vec3 color; in vec4 uvl; out vec3 vC; out vec2 vUv; out vec3 vW;
+      void main(){ vC=color; vUv=uvl.xy; vec4 w=vec4(position,1.0);
+      #ifdef USE_INSTANCING
+      w=instanceMatrix*w;
+      #endif
+      w=modelMatrix*w; vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
+    fragmentShader: `in vec3 vC; in vec2 vUv; in vec3 vW; out vec4 o; uniform sampler2D uTex; uniform vec3 uFog;
+      void main(){ float a = texture(uTex, vUv).a; float l = distance(vW, cameraPosition);
+        o = vec4(vC * a * (1.0 - smoothstep(uFog.x, uFog.y, l) * uFog.z) * smoothstep(1.0, 6.0, l), 1.0); }`,
+  });
+}

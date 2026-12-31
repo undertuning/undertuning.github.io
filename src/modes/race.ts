@@ -1,0 +1,94 @@
+import { CAR, CarInput, CarSim, chocaCoches, INPUT0 } from '../car/physics';
+import { clamp, damp } from '../game/rng';
+import { CityTrack } from '../track/cityTrack';
+import { Trafico, Veh } from '../track/traffic';
+import type { Track } from '../track/types';
+import type { Setup } from '../tuning/setup';
+import { Bot } from './bot';
+import { Fantasma, Grabadora, enFantasma } from './ghost';
+
+export type Modo = 'contrarreloj' | 'versus' | 'carrera4';
+export interface Rival { nombre: string; setup: Setup; habilidad: number; bot: boolean }
+export interface Config { modo: Modo; track: Track; tramo: string; semilla: number; densidad?: number; jugador: { nombre: string; setup: Setup }; rivales: Rival[]; fantasma?: Fantasma | null }
+
+export interface Corredor { nombre: string; sim: CarSim; setup: Setup; bot: Bot | null; avance: number; max: number; cp: number; parciales: number[]; fin: number | null; pos: number; tVolcado: number }
+export type Aviso = { t: 'cuenta'; n: number } | { t: 'cp'; i: number; total: number; tiempo: number; dif: number | null } | { t: 'estilo'; pts: number; combo: number; contra: boolean } | { t: 'atajo'; nombre: string } | { t: 'pits' } | { t: 'rescate' } | { t: 'meta' } | { t: 'contrario' };
+
+export const PASO = 1 / 90;
+/** Sesión de carrera pura: paso fijo, sin dibujar. La usan el juego y las pruebas. */
+export class Carrera {
+  corredores: Corredor[] = []; yo: Corredor; trafico: Trafico; t = -3.6; estado: 'cuenta' | 'corriendo' | 'fin' = 'cuenta'; avisos: Aviso[] = []; grab = new Grabadora();
+  estilo = 0; combo = 0; private tCombo = 0; rebases = 0; private cerca = new Map<number, number>(); rebufoOn = false; tPits = 0; private acc = 0; private nCuenta = 4; private atajoAct = ''; contrario = 0; golpes = 0; atajos = new Set<string>();
+  constructor(public cfg: Config) {
+    const tr = cfg.track; if (tr instanceof CityTrack) tr.reinicia();
+    this.trafico = new Trafico(tr, cfg.semilla, cfg.densidad ?? 1);
+    const nuevo = (nombre: string, setup: Setup, slot: number): Corredor => { const sim = new CarSim(), p = tr.salida(slot); sim.coloca(p.x, p.y, p.z, p.yaw); sim.hint = tr.camino.proyecta(p.x, p.z).i; return { nombre, sim, setup, bot: null, avance: -5, max: -5, cp: 0, parciales: [], fin: null, pos: 1, tVolcado: 0 }; };
+    const orden = cfg.rivales.length === 0 ? [0] : cfg.rivales.length === 1 ? [1, 0] : [2, 0, 1, 3];
+    this.yo = nuevo(cfg.jugador.nombre, cfg.jugador.setup, orden[0]); this.corredores.push(this.yo);
+    cfg.rivales.forEach((r, i) => { const c = nuevo(r.nombre, r.setup, orden[i + 1]); const d0 = tr.id === 'puente' ? [7.4, 11, 14.6][i % 3] : [-1.5, 1.5, 2.2][i % 3]; c.bot = new Bot(c.sim, tr, r.habilidad, cfg.semilla + i * 77 + 5, d0); this.corredores.push(c); });
+  }
+  /** Avanza el tiempo real en pasos fijos; devuelve cuántos dio. */
+  /** Pose anterior de cada coche, para interpolar el dibujo entre pasos fijos. */
+  prev: { x: number; y: number; z: number; yaw: number }[] = []; get alfa() { return this.acc / PASO; }
+  update(dt: number, inp: CarInput): number { this.acc = Math.min(this.acc + dt, 0.12); let n = 0; while (this.acc >= PASO) { this.acc -= PASO; this.step(PASO, inp); n++; } return n; }
+
+  step(dt: number, inp: CarInput) {
+    this.corredores.forEach((c, i) => { const p = (this.prev[i] ??= { x: 0, y: 0, z: 0, yaw: 0 }); p.x = c.sim.x; p.y = c.sim.y; p.z = c.sim.z; p.yaw = c.sim.yaw; }); this.t += dt; const tr = this.cfg.track;
+    if (this.estado === 'cuenta') {
+      const n = Math.ceil(-this.t); if (n < this.nCuenta) { this.nCuenta = n; this.avisos.push({ t: 'cuenta', n }); }
+      if (this.t >= 0) { this.estado = 'corriendo'; this.t = 0; }
+    }
+    const corre = this.estado !== 'cuenta', quieto = INPUT0(), sims = this.corredores.map((c) => c.sim);
+    this.trafico.step(dt);
+    for (const c of this.corredores) {
+      let i = c.bot ? c.bot.step(dt, c.avance, this.trafico, sims, c.avance - this.yo.avance) : inp;
+      if (!corre) i = { ...quieto, freno: 0, mano: true }; else if (c.fin !== null) i = { steer: i.steer, gas: 0, freno: c.sim.vel > 4 ? 0.45 : 0, mano: false };
+      this.rebufo(c, dt); c.sim.step(dt, i, tr);
+      const tocados = this.trafico.choca(c.sim); if (c === this.yo && tocados.length) { this.combo = 0; tocados.forEach((q) => this.cerca.set(q.id, 1e9)); }
+    }
+    for (let a = 0; a < sims.length; a++) for (let b = a + 1; b < sims.length; b++) { const d = (sims[a].x - sims[b].x) ** 2 + (sims[a].z - sims[b].z) ** 2; if (d < 30) chocaCoches(sims[a], sims[b]); }
+    for (const c of this.corredores) this.progreso(c, dt);
+    const o = [...this.corredores].sort((a, b) => (a.fin ?? 1e9) - (b.fin ?? 1e9) || b.avance - a.avance); o.forEach((c, i) => (c.pos = i + 1));
+    if (corre && this.yo.fin === null) { this.rebasesCercanos(dt); const s = this.yo.sim; this.grab.graba(this.t, s.x, s.y, s.z, s.yaw); }
+    for (const e of this.yo.sim.ev) if (e.t === 'golpe' && e.f > 3) this.golpes++;
+  }
+  private progreso(c: Corredor, dt: number) {
+    const tr = this.cfg.track, s = c.sim, a = tr.avance(s), yo = c === this.yo;
+    if (yo) { this.contrario = a < c.avance - 0.02 && Math.abs(s.vel) > 6 ? this.contrario + dt : Math.max(0, this.contrario - dt * 3); }
+    c.avance = a; if (a - c.max < 95) c.max = Math.max(c.max, a); // un salto mayor sería un error de proyección, no avance real
+    if (yo && this.estado === 'corriendo') { let en = ''; for (const r of tr.rutas) if (r.atajo && a > r.desde + 6 && a < r.hasta - 6) { const q = r.camino.proyecta(s.x, s.z), m = tr.camino.proyecta(s.x, s.z); if (q.dist < 5 && m.dist > 13) en = r.id; } if (en && en !== this.atajoAct && !this.atajos.has(en)) { this.atajos.add(en); this.avisos.push({ t: 'atajo', nombre: tr.rutas.find((r) => r.id === en)!.nombre }); } this.atajoAct = en; }
+    if (this.estado !== 'cuenta' && c.fin === null && c.cp < tr.checkpoints.length && c.max >= tr.checkpoints[c.cp]) {
+      c.cp++; c.parciales.push(this.t);
+      if (c.cp === tr.checkpoints.length) { c.fin = this.t; if (yo) { this.estado = 'fin'; this.avisos.push({ t: 'meta' }); } }
+      else if (yo) { const riv = this.corredores.find((x) => x !== c && x.parciales.length >= c.cp); this.avisos.push({ t: 'cp', i: c.cp, total: tr.checkpoints.length, tiempo: this.t, dif: riv ? this.t - riv.parciales[c.cp - 1] : null }); }
+    }
+    if (tr.enPits(s) && Math.abs(s.vel) < 14 && (s.nPonchadas > 0 || Math.min(...s.llantas) < 0.9)) { if (yo) this.tPits += dt; c.tVolcado += 0; if (!yo || this.tPits > 1.6) { s.reparaLlantas(); if (yo) { this.tPits = 0; this.avisos.push({ t: 'pits' }); } } } else if (yo) this.tPits = Math.max(0, this.tPits - dt * 2);
+    if (s.volcado && s.tVuelco > 2.4) this.rescata(c); if (c.bot && c.bot.atorado > 2.2 && this.estado !== 'cuenta' && c.fin === null) this.rescata(c);
+    if (s.y < -40 || !Number.isFinite(s.x)) this.rescata(c);
+  }
+  rescata(c: Corredor = this.yo) {
+    const p = this.cfg.track.rescate(clamp(c.max - 4, 0, this.cfg.track.largo - 5), c.sim); c.sim.coloca(p.x, p.y, p.z, p.yaw, 8); c.bot?.alRescatar(); if (c === this.yo) { this.avisos.push({ t: 'rescate' }); this.combo = 0; }
+  }
+  private rebufo(c: Corredor, dt: number) {
+    const s = c.sim, [fx, fz] = s.f; let ok = false;
+    if (s.vel > 28 && s.suelo) { const ve = (x: number, z: number, v: number) => { const dx = x - s.x, dz = z - s.z, a = dx * fx + dz * fz, l = Math.abs(dx * fz - dz * fx); if (a > 4 && a < 26 && l < 1.5 && v > 15) ok = true; }; for (const o of this.corredores) if (o !== c) ve(o.sim.x, o.sim.z, o.sim.vel); for (const q of this.trafico.v) if (q.dir > 0) ve(q.x, q.z, q.vact); }
+    s.rebufo = damp(s.rebufo, ok ? 1 : 0, ok ? 2.2 : 1.1, dt); if (c === this.yo) this.rebufoOn = s.rebufo > 0.35;
+  }
+  private rebasesCercanos(dt: number) {
+    const s = this.yo.sim, [fx, fz] = s.f; if ((this.tCombo -= dt) <= 0) this.combo = 0;
+    for (const q of this.trafico.v as Veh[]) {
+      const dx = q.x - s.x, dz = q.z - s.z, a = dx * fx + dz * fz; if (a > 9 || a < -14) { if (a < -14) this.cerca.delete(q.id); continue; }
+      const l = Math.abs(dx * fz - dz * fx) - 2 * CAR.ANCHO, prev = this.cerca.get(q.id); if (prev === 1e9) continue;
+      if (a > -4) { if (Math.abs(a) < 4.2) this.cerca.set(q.id, Math.min(prev ?? 99, l)); } else if (prev !== undefined) {
+        const rel = s.vel - q.vact * q.dir; if (prev < 1.25 && rel > 11) { this.combo = Math.min(5, this.combo + 1); this.tCombo = 4.5; const pts = (q.dir < 0 ? 250 : 100) * this.combo; this.estilo += pts; this.rebases++; this.avisos.push({ t: 'estilo', pts, combo: this.combo, contra: q.dir < 0 }); } this.cerca.set(q.id, 1e9);
+      }
+    }
+  }
+  /** Diferencia en metros contra el rival o fantasma más cercano por delante/detrás. */
+  ventaja(): number | null {
+    const f = this.cfg.fantasma; if (f && this.t >= 0) { const g = enFantasma(f, this.t), p = this.cfg.track.camino.proyecta(g.x, g.z); return this.yo.avance - (p.s - (this.cfg.track as unknown as { s0: number }).s0); }
+    const r = this.corredores.filter((c) => c !== this.yo); return r.length ? this.yo.avance - Math.max(...r.map((c) => c.avance)) : null;
+  }
+  /** Tabla final: a quien no ha llegado se le estima el tiempo con su ritmo. */
+  tabla() { return this.corredores.map((c) => ({ nombre: c.nombre, bot: !!c.bot, yo: c === this.yo, t: c.fin ?? this.t + (this.cfg.track.largo - c.avance) / Math.max(18, (c.avance / Math.max(1, this.t)) * 0.98), estimado: c.fin === null })).sort((a, b) => a.t - b.t); }
+}

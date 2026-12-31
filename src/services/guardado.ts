@@ -1,0 +1,20 @@
+import { DEFAULT_SETUP, normaliza, type Setup } from '../tuning/setup';
+import type { Fantasma } from '../modes/ghost';
+import { RACHA0, type Racha } from '../modes/streak';
+
+export interface Ajustes { volumen: number; silencio: boolean; calidad: 'auto' | 'alto' | 'rendimiento'; autoGas: boolean; vibracion: boolean; tutorial: boolean; nombre: string }
+export interface Datos { v: 1; setup: Setup; ajustes: Ajustes; racha: Racha; packs: string[]; mejores: Record<string, number>; estilo: number; carreras: number; ranking: Record<string, { nombre: string; tiempo: number; fecha: string }[]> }
+const K = 'undertuning.v1', G = 'undertuning.fantasma.';
+const base = (): Datos => ({ v: 1, setup: structuredClone(DEFAULT_SETUP), ajustes: { volumen: 0.7, silencio: false, calidad: 'auto', autoGas: false, vibracion: true, tutorial: false, nombre: 'Tú' }, racha: { ...RACHA0 }, packs: [], mejores: {}, estilo: 0, carreras: 0, ranking: {} });
+
+function lee(): Datos {
+  const b = base();
+  try { const d = JSON.parse(localStorage.getItem(K) ?? 'null'); if (d && d.v === 1) return { ...b, ...d, ajustes: { ...b.ajustes, ...d.ajustes }, racha: { ...b.racha, ...d.racha }, setup: normaliza(d.setup) }; } catch { /* almacenamiento bloqueado: se juega sin guardar */ }
+  return b;
+}
+export const datos: Datos = lee();
+export function guarda() { try { localStorage.setItem(K, JSON.stringify(datos)); } catch { /* sin espacio o privado */ } }
+export function guardaFantasma(tramo: string, f: Fantasma) {
+  try { const ks = Object.keys(localStorage).filter((k) => k.startsWith(G)); if (ks.length > 7) ks.slice(0, ks.length - 7).forEach((k) => localStorage.removeItem(k)); localStorage.setItem(G + tramo, JSON.stringify(f)); } catch { /* sin espacio */ }
+}
+export function leeFantasma(tramo: string): Fantasma | null { try { const f = JSON.parse(localStorage.getItem(G + tramo) ?? 'null'); return f && Array.isArray(f.q) && f.q.length >= 8 ? f : null; } catch { return null; } }

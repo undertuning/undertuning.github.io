@@ -1,0 +1,185 @@
+import { clamp, damp, wrapAngle } from '../game/rng';
+import { Damage, Zona } from './damage';
+import type { Track } from '../track/types';
+
+/**
+ * Física arcade con peso. Pura (sin Three.js ni DOM) y sin acceso al tuning:
+ * este módulo no importa nada de src/tuning, y hay una prueba que lo vigila.
+ */
+export const CAR = {
+  VMAX: 69, ACEL: 11.5, FRENO: 19, REVERSA: 9, GRAV: 13.5, LARGO: 2.12, ANCHO: 0.92,
+  AGARRE: 9.5, AGARRE_DRIFT: 2.1, GLAT: 17, MASA: 1,
+} as const;
+
+export interface CarInput { steer: number; gas: number; freno: number; mano: boolean }
+export const INPUT0 = (): CarInput => ({ steer: 0, gas: 0, freno: 0, mano: false });
+
+export type Evento =
+  | { t: 'golpe'; f: number; zona: Zona | null; x: number; y: number; z: number; nx: number; nz: number; contra: 'muro' | 'coche' | 'trafico' | 'objeto' }
+  | { t: 'roce'; x: number; y: number; z: number; f: number }
+  | { t: 'ponchadura'; rueda: number } | { t: 'aterriza'; f: number } | { t: 'salto' } | { t: 'vuelco' } | { t: 'vidrio'; x: number; y: number; z: number } | { t: 'basura'; id: number; x: number; y: number; z: number };
+
+export class CarSim {
+  x = 0; y = 0; z = 0; yaw = 0; vx = 0; vy = 0; vz = 0; yawRate = 0;
+  steer = 0; rpm = 0.15; marcha = 1; roll = 0; pitch = 0; rollV = 0; pitchV = 0;
+  suelo = true; volcado = false; derrape = false; slip = 0; rebufo = 0; frenando = false;
+  llantas = [1, 1, 1, 1]; ponchadas = [false, false, false, false];
+  dano = new Damage(); ev: Evento[] = [];
+  /** Índice de búsqueda sobre el camino (acelera la proyección). */
+  hint = 0; lado = 1; enAire = 0; tVuelco = 0; accel = 0; curbT = 0;
+
+  get f(): [number, number] { return [Math.sin(this.yaw), Math.cos(this.yaw)]; }
+  get vel() { return this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw); }
+  get rapidez() { return Math.hypot(this.vx, this.vz); }
+  get nPonchadas() { return this.ponchadas.reduce((a, b) => a + (b ? 1 : 0), 0); }
+
+  coloca(x: number, y: number, z: number, yaw: number, v = 0) {
+    Object.assign(this, { x, y, z, yaw, vx: Math.sin(yaw) * v, vz: Math.cos(yaw) * v, vy: 0, yawRate: 0, roll: 0, pitch: 0, rollV: 0, pitchV: 0, suelo: true, volcado: false, derrape: false, steer: 0, tVuelco: 0 });
+  }
+  reparaLlantas() { this.llantas = [1, 1, 1, 1]; this.ponchadas = [false, false, false, false]; }
+
+  /** Daño a llanta i (0 izq-del, 1 der-del, 2 izq-tra, 3 der-tra). En 0 se poncha. */
+  danaLlanta(i: number, k: number) {
+    if (this.ponchadas[i]) return;
+    this.llantas[i] = Math.max(0, this.llantas[i] - k);
+    if (this.llantas[i] <= 0) { this.ponchadas[i] = true; this.ev.push({ t: 'ponchadura', rueda: i }); }
+  }
+  rueda(i: number): [number, number] {
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), lx = i % 2 === 0 ? 0.78 : -0.78, lz = i < 2 ? 1.31 : -1.23;
+    return [this.x + c * lx + s * lz, this.z - s * lx + c * lz];
+  }
+
+  step(dt: number, inp: CarInput, tr: Track) {
+    const sn = Math.sin(this.yaw), cs = Math.cos(this.yaw);
+    let vf = this.vx * sn + this.vz * cs; // avance
+    let vl = this.vx * cs - this.vz * sn; // lateral hacia +X local (izquierda)
+    const np = this.nPonchadas, agarreP = 1 - 0.13 * np, vmax = CAR.VMAX * (1 + 0.05 * this.rebufo) * (1 - 0.09 * np);
+    this.steer = damp(this.steer, clamp(inp.steer, -1, 1), Math.abs(inp.steer) > 0.05 ? 7 : 11, dt);
+    this.frenando = inp.freno > 0.1 && vf > 0.5;
+
+    if (this.suelo && !this.volcado) {
+      let a = 0;
+      if (inp.gas > 0) a += vf < vmax ? CAR.ACEL * inp.gas * (1 - (Math.max(0, vf) / vmax) ** 1.7) * (1 + 0.35 * this.rebufo) + 0.25 : 0;
+      if (inp.freno > 0) a -= vf > 0.6 ? CAR.FRENO * inp.freno : vf > -11 ? CAR.REVERSA * inp.freno : 0;
+      if (vf > vmax) a -= (vf - vmax) * 1.2;
+      if (!inp.gas && !inp.freno) a -= vf * 0.12 + Math.sign(vf) * Math.min(1, Math.abs(vf)) * 0.6;
+      if (inp.mano) a -= Math.sign(vf) * Math.min(Math.abs(vf) * 2, 7.5);
+      a -= Math.sign(vf) * np * 0.7; this.accel = damp(this.accel, a, 8, dt);
+      vf += a * dt;
+
+      // derrape: lo inicia el freno de mano o frenar girando; el gas y el volante lo sostienen
+      const av = Math.abs(vf), giro = Math.abs(this.steer);
+      if (!this.derrape && av > 12 && ((inp.mano && giro > 0.15) || (inp.freno > 0.5 && giro > 0.75 && av > 20))) this.derrape = true;
+      if (this.derrape && (av < 7 || (!inp.mano && Math.abs(vl) < 1.3 && giro < 0.35) || (!inp.mano && Math.abs(vl) < 0.7))) this.derrape = false;
+
+      // giro objetivo limitado por agarre lateral; +steer = derecha (yaw disminuye)
+      const lat = CAR.GLAT * agarreP * (this.derrape ? 1.5 : 1), rGeom = av / 5.2, rGrip = lat / Math.max(av, 6);
+      let w = -this.steer * Math.min(rGeom, rGrip * 1.02, this.derrape ? 2.5 : 1.9) * Math.sign(vf || 1);
+      // llanta ponchada: jala hacia su lado (+yaw = izquierda)
+      const jala = (this.ponchadas[0] ? 1 : 0) + (this.ponchadas[2] ? 0.6 : 0) - (this.ponchadas[1] ? 1 : 0) - (this.ponchadas[3] ? 0.6 : 0);
+      w += jala * 0.085 * Math.min(1, av / 14) * (18 / Math.max(18, av));
+      this.yawRate = damp(this.yawRate, w, this.derrape ? 5 : 9, dt);
+      const k = this.derrape ? CAR.AGARRE_DRIFT + (inp.mano ? -0.7 : inp.gas ? 0 : 1.2) : CAR.AGARRE * agarreP, vl0 = vl;
+      vl *= Math.exp(-k * dt);
+      if (this.derrape) vf += Math.sign(vf) * (Math.abs(vl0) - Math.abs(vl)) * 0.55; // conserva impulso al salir del derrape
+      this.slip = damp(this.slip, clamp(Math.abs(vl) / 9 + (inp.mano && av > 6 ? 0.35 : 0), 0, 1), 10, dt);
+      if (this.slip > 0.25) for (const i of [2, 3]) this.danaLlanta(i, this.slip * dt * 0.0105);
+      for (let i = 0; i < 4; i++) if (this.ponchadas[i] && av > 4) this.yawRate += Math.sin((this.x + this.z) * 2.3) * 0.02;
+    } else { this.slip = damp(this.slip, 0, 6, dt); this.accel = damp(this.accel, 0, 6, dt); if (this.volcado) { vf *= Math.exp(-1.5 * dt); vl *= Math.exp(-1.8 * dt); this.yawRate *= Math.exp(-1.2 * dt); } }
+
+    this.yaw = wrapAngle(this.yaw + this.yawRate * dt);
+    const s2 = Math.sin(this.yaw), c2 = Math.cos(this.yaw);
+    if (this.suelo && !this.volcado) { // la velocidad lateral se mide en el marco girado: de ahí nace el derrape
+      const wx = sn * vf + cs * vl, wz = cs * vf - sn * vl; this.vx = wx; this.vz = wz; void s2; void c2;
+    } else if (this.volcado) { this.vx = sn * vf + cs * vl; this.vz = cs * vf - sn * vl; }
+    this.x += this.vx * dt; this.z += this.vz * dt;
+
+    this.vertical(dt, tr);
+    tr.colisiona(this, dt);
+    const m = Math.abs(vf) / CAR.VMAX, g = [0, 0.16, 0.3, 0.46, 0.64, 0.84, 1.3];
+    let q = 1; while (q < 5 && m > g[q]) q++; this.marcha = q;
+    const r = clamp((m - g[q - 1] * 0.72) / (g[q] - g[q - 1] * 0.72), 0, 1.05);
+    this.rpm = damp(this.rpm, 0.16 + r * 0.8 + (this.derrape ? 0.12 : 0) + (inp.gas && Math.abs(vf) < 1 ? 0.4 : 0), 9, dt);
+  }
+
+  private vertical(dt: number, tr: Track) {
+    const h = [0, 1, 2, 3].map((i) => { const [a, b] = this.rueda(i); return tr.suelo(a, b, this.y, this).h; });
+    const avg = (h[0] + h[1] + h[2] + h[3]) / 4, front = (h[0] + h[1]) / 2, back = (h[2] + h[3]) / 2, left = (h[0] + h[2]) / 2, right = (h[1] + h[3]) / 2;
+    const tp = -Math.atan2(front - back, 2.54), tr2 = clamp(Math.atan2(left - right, 1.56), -0.6, 0.6);
+    if (this.suelo) {
+      const vg = clamp((avg - this.y) / dt, -30, 30), libre = this.vy - CAR.GRAV * dt;
+      if (avg < this.y - 0.03 && vg < libre - 0.6) { // el piso cae más rápido que la gravedad: vuela
+        this.suelo = false; this.enAire = 0; this.vy = Math.max(this.vy, libre); this.y += this.vy * dt; this.ev.push({ t: 'salto' });
+        this.pitchV = clamp(this.pitchV, -0.7, 0.5); this.rollV = clamp(this.rollV, -1.15, 1.15);
+      } else {
+        this.vy = damp(this.vy, vg, 30, dt); this.y = avg;
+        const p0 = this.pitch, r0 = this.roll; this.pitch = damp(this.pitch, tp, 14, dt); this.roll = damp(this.roll, this.volcado ? this.roll : tr2, this.volcado ? 0 : 14, dt);
+        this.pitchV = (this.pitch - p0) / dt; this.rollV = (this.roll - r0) / dt;
+      }
+    } else {
+      this.enAire += dt; this.vy -= CAR.GRAV * dt; this.y += this.vy * dt; this.pitch += this.pitchV * dt; this.roll += this.rollV * dt; this.pitchV += 0.25 * dt;
+      if (this.y <= avg) {
+        const f = -this.vy + Math.max(0, (avg - this.y) / 0.5); this.y = avg; this.suelo = true; this.ev.push({ t: 'aterriza', f });
+        if (Math.abs(wrapAngle(this.roll)) > 1.05) this.vuelca(f);
+        else if (f > 7) { for (let i = 0; i < 4; i++) this.danaLlanta(i, (f - 7) * 0.016); }
+        this.vy = 0; this.rollV = this.pitchV = 0;
+      }
+    }
+    if (this.volcado) { this.tVuelco += dt; this.roll = damp(this.roll, Math.sign(this.roll || 1) * Math.PI, 6, dt); }
+  }
+  vuelca(f: number) {
+    if (this.volcado) return; this.volcado = true; this.tVuelco = 0; this.derrape = false;
+    const zona = this.dano.hit(0, 1.25, -0.2, 0, -1, 0, Math.max(9, f)); this.ev.push({ t: 'vuelco' });
+    this.ev.push({ t: 'golpe', f: Math.max(9, f), zona, x: this.x, y: this.y + 0.5, z: this.z, nx: 0, nz: 0, contra: 'muro' });
+  }
+
+  /**
+   * Resuelve un contacto. (nx,nz) apunta hacia afuera del obstáculo (hacia mí),
+   * (px,pz) es el punto de contacto y (ovx,ovz) la velocidad del otro cuerpo.
+   */
+  contacto(nx: number, nz: number, pen: number, px: number, pz: number, contra: 'muro' | 'coche' | 'trafico' | 'objeto', ovx = 0, ovz = 0, mr = 1, rebote = 0.25): number {
+    this.x += nx * pen; this.z += nz * pen;
+    const vn = (this.vx - ovx) * nx + (this.vz - ovz) * nz; if (vn >= 0) return 0;
+    const j = -(1 + rebote) * vn * mr; this.vx += nx * j; this.vz += nz * j;
+    // rozar frena un poco; un golpe de lado endereza el coche contra el muro
+    const tx = -nz, tz = nx, vt = this.vx * tx + this.vz * tz, fr = Math.min(Math.abs(vt), (contra === 'muro' ? 0.13 : 0.06) * j) * Math.sign(vt); this.vx -= tx * fr; this.vz -= tz * fr;
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), rx = px - this.x, rz = pz - this.z;
+    const lx = clamp(rx * c - rz * s, -0.92, 0.92), lz = clamp(rx * s + rz * c, -2.2, 2.2), nlx = nx * c - nz * s, nlz = nx * s + nz * c;
+    this.yawRate += clamp((lz * nlx - lx * nlz) * j * 0.045, -1.6, 1.6);
+    const f = -vn * Math.min(1, mr * 1.15);
+    if (f > 2.2) {
+      const zona = this.dano.hit(lx, 0.55, lz, nlx, 0, nlz, f);
+      this.ev.push({ t: 'golpe', f, zona, x: px, y: this.y + 0.55, z: pz, nx, nz, contra });
+      if (f > 5) for (let i = 0; i < 4; i++) { const wx = i % 2 === 0 ? 0.78 : -0.78, wz = i < 2 ? 1.31 : -1.23, d = Math.hypot(wx - lx, wz - lz); if (d < 1.1) this.danaLlanta(i, (f - 4) * 0.014 * (1.3 - d)); }
+      if (f > 21 && this.suelo && Math.abs(nlx) > 0.45 && contra !== 'trafico') { this.suelo = false; this.enAire = 0; this.vy = 4.6; this.y += 0.05; this.rollV = -Math.sign(nlx) * 4.2; this.pitchV = 0; }
+    } else if (Math.abs(vt) > 8) this.ev.push({ t: 'roce', x: px, y: this.y + 0.45, z: pz, f: Math.abs(vt) });
+    return f;
+  }
+}
+
+/** Choque entre dos cajas orientadas (SAT 2D). Devuelve normal de B hacia A, penetración y punto. */
+export function cajas(ax: number, az: number, ayaw: number, al: number, aw: number, bx: number, bz: number, byaw: number, bl: number, bw: number) {
+  const dx = ax - bx, dz = az - bz; if (dx * dx + dz * dz > (al + aw + bl + bw) ** 2) return null;
+  const A = [[Math.sin(ayaw), Math.cos(ayaw)], [Math.cos(ayaw), -Math.sin(ayaw)]], B = [[Math.sin(byaw), Math.cos(byaw)], [Math.cos(byaw), -Math.sin(byaw)]];
+  let best = 1e9, nx = 0, nz = 0;
+  for (const [ux, uz] of [...A, ...B]) {
+    const pa = al * Math.abs(A[0][0] * ux + A[0][1] * uz) + aw * Math.abs(A[1][0] * ux + A[1][1] * uz), pb = bl * Math.abs(B[0][0] * ux + B[0][1] * uz) + bw * Math.abs(B[1][0] * ux + B[1][1] * uz);
+    const d = dx * ux + dz * uz, o = pa + pb - Math.abs(d); if (o <= 0) return null;
+    if (o < best) { best = o; const s = d < 0 ? -1 : 1; nx = ux * s; nz = uz * s; }
+  }
+  // punto: esquina de A más metida en B, y viceversa, promediadas
+  const corner = (cx: number, cz: number, M: number[][], l: number, w: number, sx: number, sz: number): [number, number] => {
+    const a = M[0][0] * sx + M[0][1] * sz, b = M[1][0] * sx + M[1][1] * sz, ka = Math.abs(a) < 0.12 ? 0 : Math.sign(a), kb = Math.abs(b) < 0.12 ? 0 : Math.sign(b);
+    return [cx + M[0][0] * l * ka + M[1][0] * w * kb, cz + M[0][1] * l * ka + M[1][1] * w * kb];
+  };
+  const p = corner(ax, az, A, al, aw, -nx, -nz), q = corner(bx, bz, B, bl, bw, nx, nz);
+  return { nx, nz, pen: best, x: (p[0] + q[0]) / 2, z: (p[1] + q[1]) / 2 };
+}
+
+/** Choque entre dos corredores: mismo peso, mismo daño para ambos. */
+export function chocaCoches(a: CarSim, b: CarSim) {
+  if (Math.abs(a.y - b.y) > 1.3) return;
+  const c = cajas(a.x, a.z, a.yaw, CAR.LARGO, CAR.ANCHO, b.x, b.z, b.yaw, CAR.LARGO, CAR.ANCHO); if (!c) return;
+  const avx = a.vx, avz = a.vz, h = c.pen / 2;
+  a.contacto(c.nx, c.nz, h, c.x, c.z, 'coche', b.vx, b.vz, 0.55); b.contacto(-c.nx, -c.nz, h, c.x, c.z, 'coche', avx, avz, 0.55);
+}

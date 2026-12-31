@@ -1,0 +1,229 @@
+import {
+  BufferAttribute, BufferGeometry, CanvasTexture, Color, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D,
+  PlaneGeometry, SRGBColorSpace, Vector3,
+} from 'three';
+import { MeshBuilder, L } from '../game/meshbuilder';
+import { glowMaterial, haloMaterial } from '../game/materials';
+import { hash3 } from '../game/rng';
+import { Setup, piezaDe } from '../tuning/setup';
+import type { Slot } from '../tuning/catalog';
+import { BODIES, TRACK_X, WHEEL_Y, WHEEL_Z } from './bodySpec';
+import { BodyGrid, buildShell, buildWheel, mkOut, SHAPES, Sym } from './shapes';
+import { carMaterial, CarUniforms } from './carMaterial';
+import type { Damage, Dent, Desprendible } from './damage';
+import { clonaGLB, tieneGLB } from './glb';
+
+const ACABADO: Record<string, [number, number, number]> = { brillante: [0.25, 0.3, 0], metalizado: [0.62, 0.34, 0], mate: [0.1, 0.78, 0], perla: [0.45, 0.28, 0.85] };
+const wheelGeo = new Map<string, BufferGeometry>();
+
+/** Anclas por slot. Un GLB se cuelga aquí con su propio origen en (0,0,0) del ancla. */
+export const ANCLAS: Partial<Record<Slot, [number, number, number]>> = {
+  carroceria: [0, 0, 0], defensaDelantera: [0, 0.33, 2.0], defensaTrasera: [0, 0.35, -2.0], faldones: [0, 0.16, 0], cofre: [0, 0.8, 1.4],
+  spoiler: [0, 0.96, -2.0], espejos: [0, 0.98, 0.42], focosDelanteros: [0, 0.6, 2.0], focosTraseros: [0, 0.75, -2.1], escape: [0.5, 0.24, -2.2], matricula: [0, 0.55, -2.24], neon: [0, 0.12, 0],
+};
+
+interface Deformable { mesh: Mesh; base: Float32Array }
+
+function geo(mb: MeshBuilder, normals = false): BufferGeometry {
+  const g = mb.geometry(); if (normals) g.computeVertexNormals(); return g;
+}
+
+/** Placa dibujada en canvas: marco, tornillos y texto editable. */
+function placaTexture(txt: string, bg: string, fg: string): CanvasTexture {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d')!;
+  x.fillStyle = bg; x.fillRect(0, 0, 256, 128); x.strokeStyle = fg; x.lineWidth = 6; x.strokeRect(8, 8, 240, 112);
+  x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.font = '700 72px "Barlow Condensed", Arial Narrow, sans-serif'; x.fillText(txt, 128, 74, 216);
+  x.font = '600 17px "Barlow Condensed", Arial Narrow, sans-serif'; x.fillText('U N D E R', 128, 26);
+  for (const p of [22, 234]) { x.beginPath(); x.arc(p, 24, 5, 0, 7); x.fill(); }
+  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 4; return t;
+}
+
+export class CarModel {
+  root = new Group();
+  body = new Group(); // se inclina con la suspensión
+  wheels: Group[] = [];
+  anclas: Partial<Record<Slot, Object3D>> = {};
+  private spin: Mesh[] = [];
+  private def: Deformable[] = [];
+  private lights!: Mesh; private lightCol!: Float32Array;
+  private halos!: Mesh; private glow!: Mesh; private beam!: Mesh; private shadow!: Mesh;
+  private u: CarUniforms; private mat: MeshStandardMaterial; private glassMat: MeshStandardMaterial;
+  private aplicados = 0; private lastVersion = -1; private ultDano: Damage | null = null; private rot = 0; private pieces: Partial<Record<Desprendible, Object3D>> = {};
+  private own: { dispose(): void }[] = [];
+  noche = 1;
+
+  constructor(public setup: Setup) {
+    this.u = {
+      uPaint: { value: new Color() }, uVinylCol: { value: new Color() }, uRim: { value: new Color() }, uFlip: { value: new Color() },
+      uVinyl: { value: 0 }, uPaintKind: { value: new Vector3(0.3, 0.3, 0) },
+    };
+    this.mat = carMaterial(this.u);
+    this.glassMat = new MeshStandardMaterial({ color: 0x101018, transparent: true, opacity: 0.85, roughness: 0.08, metalness: 0.2, flatShading: true, envMapIntensity: 1.5 });
+    this.root.add(this.body); this.build();
+  }
+
+  /** Cambiar de pieza reconstruye el coche; cambiar un color solo toca uniforms. */
+  apply(s: Setup) {
+    const g3 = (q: Setup) => ['carroceria', 'defensaDelantera', 'defensaTrasera', 'faldones', 'cofre', 'spoiler', 'espejos', 'rines', 'llantas', 'focosDelanteros', 'focosTraseros', 'escape', 'matricula', 'tinteFocos', 'tinteTraseros', 'neon'].map((k) => q.piezas[k as Slot]).join() + q.placa;
+    const same = g3(s) === g3(this.setup); this.setup = structuredClone(s);
+    if (same) this.colors(); else { this.dispose(); this.build(); }
+  }
+
+  private colors() {
+    const s = this.setup, p = piezaDe(s, 'pintura'), k = ACABADO[p.acabado ?? 'brillante'];
+    this.u.uPaint.value.set(p.color!); this.u.uFlip.value.set(p.color2 ?? p.color!); this.u.uPaintKind.value.set(...k);
+    this.u.uVinyl.value = piezaDe(s, 'vinil').patron ?? 0; this.u.uVinylCol.value.set(s.vinilColor); this.u.uRim.value.set(piezaDe(s, 'colorRines').color!);
+    const v = piezaDe(s, 'vidrios'); this.glassMat.color.set(v.color!); this.glassMat.opacity = v.opacidad ?? 0.8;
+  }
+
+  private build() {
+    const s = this.setup, G = new BodyGrid(BODIES[piezaDe(s, 'carroceria').forma!] ?? BODIES.kitsune);
+    for (const [k, p] of Object.entries(ANCLAS)) { const a = new Group(); a.name = `ancla_${k}`; a.position.set(...p); this.body.add(a); this.anclas[k as Slot] = a; }
+    const main = mkOut();
+    const usa = (slot: Slot) => {
+      const id = s.piezas[slot]; if (!tieneGLB(id)) return false;
+      const g = clonaGLB(id, slot, piezaDe(s, 'pintura').color!); if (g) this.anclas[slot]!.add(g); return !!g;
+    };
+    if (!usa('carroceria')) buildShell(G, main);
+    for (const slot of ['faldones', 'espejos', 'escape', 'focosDelanteros', 'focosTraseros', 'cofre'] as Slot[]) {
+      if (!usa(slot)) SHAPES[slot][piezaDe(s, slot).forma!]?.(G, main);
+    }
+    const addSolid = (mb: MeshBuilder, name: string) => {
+      const m = new Mesh(geo(mb, true), this.mat); m.name = name; this.body.add(m); this.track(m); return m;
+    };
+    addSolid(main.solid, 'carroceria');
+    for (const slot of ['defensaDelantera', 'defensaTrasera', 'spoiler'] as Desprendible[]) {
+      if (usa(slot)) { this.pieces[slot] = this.anclas[slot]!; continue; }
+      const o = mkOut(); SHAPES[slot][piezaDe(s, slot).forma!]?.(G, o); if (o.solid.tris) this.pieces[slot] = addSolid(o.solid, slot);
+    }
+    const glass = new Mesh(geo(main.glass, true), this.glassMat); glass.name = 'vidrios'; glass.renderOrder = 3; this.body.add(glass); this.track(glass);
+
+    // focos: color propio × tinte; se apagan por esquina al romperse
+    const tf = new Color(piezaDe(s, 'tinteFocos').color!).convertLinearToSRGB(), tr = new Color(piezaDe(s, 'tinteTraseros').color!).convertLinearToSRGB();
+    const lb = main.lights;
+    for (let i = 0; i < lb.p.length; i += 3) { const c = lb.p.a[i + 2] > 0 ? tf : tr; lb.c.a[i] *= c.r; lb.c.a[i + 1] *= c.g; lb.c.a[i + 2] *= c.b; }
+    // neón inferior: tubos a los lados y atrás
+    const nc = new Color(piezaDe(s, 'neon').color!).convertLinearToSRGB(), on = nc.r + nc.g + nc.b > 0.05;
+    if (on) {
+      const S = new Sym(lb), hot: [number, number, number] = [0.35 + nc.r * 0.75, 0.35 + nc.g * 0.75, 0.35 + nc.b * 0.75].map((v) => Math.min(1, v)) as never, nn: [number, number, number] = [nc.r, nc.g, nc.b];
+      S.bar([0.8, 0.105, 0.82], [0.8, 0.105, -0.74], 0.035, hot, L.EMIS); S.bar([0.8, 0.095, 0.86], [0.8, 0.095, -0.78], 0.075, nn, L.EMIS);
+      lb.box(0, 0.12, -2.12, 0.95, 0.03, 0.03, hot, L.EMIS); lb.box(0, 0.115, -2.1, 1.02, 0.05, 0.05, nn, L.EMIS);
+      lb.box(0, 0.1, 1.95, 1.05, 0.03, 0.03, hot, L.EMIS);
+    }
+    const lg = geo(lb), src = lg.getAttribute('color'); this.lightCol = new Float32Array(src.count * 3);
+    for (let i = 0; i < src.count; i++) { const c = new Color(src.getX(i), src.getY(i), src.getZ(i)).convertSRGBToLinear(); c.toArray(this.lightCol, i * 3); }
+    lg.setAttribute('color', new BufferAttribute(this.lightCol.slice(), 3));
+    const lm = new MeshBasicMaterial({ vertexColors: true, fog: false, side: 2 }); this.lights = new Mesh(lg, lm); this.lights.name = 'focos'; this.body.add(this.lights); this.track(this.lights); this.own.push(lm);
+
+    // halos de foco: dos adelante, dos atrás
+    const hb = new MeshBuilder(), hq = (x: number, y: number, z: number, r: number, c: Color, k: number, f: number) => hb.quad([x - r * f, y - r, z], [x + r * f, y - r, z], [x + r * f, y + r, z], [x - r * f, y + r, z], [c.r * k, c.g * k, c.b * k], L.EMIS);
+    const fz = G.p(3, 3)[2] + 0.12, bz = G.p(G.last - 2.2, 3)[2] - 0.08, red = new Color(1 * tr.r, 0.12 * tr.g, 0.08 * tr.b);
+    for (const x of [0.62, -0.62]) hq(x, 0.6, fz, 0.3, tf, 0.5, 1);
+    for (const x of [0.6, -0.6]) hq(x, 0.75, bz, 0.3, red, 0.4, -1);
+    const hm = haloMaterial(); hm.side = 0; this.halos = new Mesh(hb.geometry(), hm); this.halos.renderOrder = 6; this.body.add(this.halos); this.own.push(hm);
+
+    // placas
+    const pl = piezaDe(s, 'matricula'), pt = placaTexture(s.placa, pl.color!, pl.color2!), pm = new MeshStandardMaterial({ map: pt, roughness: 0.6 }); this.own.push(pt, pm);
+    const p1 = new Mesh(new PlaneGeometry(0.42, 0.2), pm), p2 = new Mesh(new PlaneGeometry(0.36, 0.17), pm);
+    p1.position.set(0, 0.6, G.g[G.last][2][2] - 0.02); p1.rotation.y = Math.PI; p2.position.set(0, 0.42, G.g[0][2][2] + 0.05);
+    this.pieces.defensaTrasera?.add(p1); this.pieces.defensaDelantera?.add(p2);
+
+    // ruedas independientes: delanteras izq/der, traseras izq/der
+    const key = `${piezaDe(s, 'rines').forma}|${piezaDe(s, 'llantas').forma}`; let wg = wheelGeo.get(key);
+    if (!wg) { wg = geo(buildWheel(...(key.split('|') as [string, string])), true); wheelGeo.set(key, wg); }
+    const glbRin = tieneGLB(s.piezas.rines);
+    for (let i = 0; i < 4; i++) {
+      const w = new Group(), x = i % 2 === 0 ? TRACK_X : -TRACK_X; w.position.set(x, WHEEL_Y, WHEEL_Z[i < 2 ? 0 : 1]); w.name = `ancla_rin_${i}`;
+      const m = new Mesh(wg, this.mat); if (glbRin) { m.visible = false; }
+      const inner = new Group(); inner.rotation.y = i % 2 ? Math.PI : 0; inner.add(m); if (glbRin) { const g = clonaGLB(s.piezas.rines, 'rines', '#fff')!; m.visible = true; m.geometry = new BufferGeometry(); m.add(g); }
+      w.add(inner); this.root.add(w); this.wheels.push(w); this.spin.push(m);
+    }
+
+    // calcomanías de suelo: sombra, neón y faros
+    const flat = (tex: string, w: number, l: number, y: number, ro: number) => {
+      const g = new PlaneGeometry(w, l); g.rotateX(-Math.PI / 2); const m = glowMaterial(tex); this.own.push(m, g);
+      const q = new Mesh(g, m); q.position.y = y; q.renderOrder = ro; this.root.add(q); return q;
+    };
+    this.shadow = flat('shadow', 2.9, 6.2, 0.03, 1); const sm = this.shadow.material as MeshBasicMaterial; sm.blending = 1; sm.color.set(0x120a18); sm.opacity = 0.66;
+    this.glow = flat('under', 4.2, 7.4, 0.045, 2); (this.glow.material as MeshBasicMaterial).color.copy(new Color(piezaDe(s, 'neon').color!)); this.glow.visible = on; (this.glow.material as MeshBasicMaterial).opacity = 0.95;
+    this.beam = flat('beam', 9, 17, 0.05, 2); this.beam.rotation.y = Math.PI; this.beam.position.z = 10.6; (this.beam.material as MeshBasicMaterial).color.set(piezaDe(s, 'tinteFocos').color!); (this.beam.material as MeshBasicMaterial).opacity = 0.4;
+    this.colors(); this.setNoche(this.noche);
+  }
+
+  /** 1 = noche (faros marcados), 0 = atardecer. */
+  setNoche(n: number) { this.noche = n; this.beam.visible = n > 0.1; (this.beam.material as MeshBasicMaterial).opacity = 0.42 * n; }
+  setFaros(on: boolean) { this.beam.visible = on && this.noche > 0.1; }
+  /** Sombra larga del atardecer: se estira en contra del sol. */
+  sombra(dx: number, dz: number, largo: number) { this.shadow.scale.set(1, 1, largo); this.shadow.position.x = dx; this.shadow.position.z = dz; }
+
+  private track(m: Mesh) { this.def.push({ mesh: m, base: (m.geometry.getAttribute('position').array as Float32Array).slice() }); }
+
+  /** Aplica golpes nuevos moviendo vértices; con flatShading las normales salen solas. */
+  syncDamage(d: Damage, soltar?: (o: Object3D, slot: Desprendible) => void) {
+    if (d === this.ultDano && d.version === this.lastVersion) return;
+    if (this.aplicados && (d !== this.ultDano || d.dents.length < this.aplicados)) this.repair();
+    this.ultDano = d; this.lastVersion = d.version;
+    for (; this.aplicados < d.dents.length; this.aplicados++) this.dent(d.dents[this.aplicados]);
+    this.focos(d.focos);
+    for (const s of d.sueltas) { const o = this.pieces[s]; if (o && o.visible) { if (soltar) soltar(o, s); o.visible = false; } }
+  }
+  private dent(k: Dent) {
+    for (const { mesh, base } of this.def) {
+      const P = mesh.geometry.getAttribute('position') as BufferAttribute, a = P.array as Float32Array, U = mesh.geometry.getAttribute('uvl') as BufferAttribute; let ch = false;
+      for (let i = 0; i < a.length; i += 3) {
+        const x = base[i], y = base[i + 1], z = base[i + 2], q = Math.hypot(x - k.x, (y - k.y) * 0.8, z - k.z) / k.r; if (q >= 1) continue;
+        const w = (1 - q * q) ** 1.4, h = hash3(x, y, z), n = hash3(z, x, y) - 0.5, m = k.depth * w * (0.55 + 0.9 * h); ch = true;
+        let nx = a[i] + k.dx * m + n * k.depth * w * 0.35, ny = a[i + 1] + k.dy * m + (h - 0.5) * k.depth * w * 0.5, nz = a[i + 2] + k.dz * m + n * k.depth * w * 0.3;
+        if (k.dz < -0.5 && y > 0.62 && z > 0.8) ny += m * 0.75 * h; // el cofre se levanta y se arruga
+        const ex = nx - x, ey = ny - y, ez = nz - z, l = Math.hypot(ex, ey, ez), M = 0.4; if (l > M) { nx = x + (ex / l) * M; ny = y + (ey / l) * M; nz = z + (ez / l) * M; }
+        a[i] = nx; a[i + 1] = ny; a[i + 2] = nz;
+        if (U) U.setW(i / 3, Math.min(1, U.getW(i / 3) + w * Math.min(1, k.depth * 5)));
+      }
+      if (ch) { P.needsUpdate = true; if (U) U.needsUpdate = true; }
+    }
+  }
+  private focos(b: boolean[]) {
+    const g = this.lights.geometry, P = g.getAttribute('position'), C = g.getAttribute('color') as BufferAttribute, c = C.array as Float32Array;
+    for (let i = 0; i < P.count; i++) {
+      const y = this.def.find((d) => d.mesh === this.lights)!.base[i * 3 + 1], z = P.getZ(i), left = P.getX(i) > 0, k = y < 0.3 ? 1 : b[(z > 0 ? 0 : 2) + (left ? 0 : 1)] ? 0.04 : 1;
+      c[i * 3] = this.lightCol[i * 3] * k; c[i * 3 + 1] = this.lightCol[i * 3 + 1] * k; c[i * 3 + 2] = this.lightCol[i * 3 + 2] * k;
+    }
+    C.needsUpdate = true;
+    const h = this.halos.geometry; let n = 0; const idx: number[] = [];
+    for (let q = 0; q < 4; q++) if (!b[q]) { for (let k = 0; k < 6; k++) idx.push(q * 6 + k); n++; }
+    h.setIndex(idx); this.halos.visible = n > 0;
+    (this.beam.material as MeshBasicMaterial).opacity = 0.42 * this.noche * (b[0] && b[1] ? 0 : b[0] || b[1] ? 0.55 : 1);
+  }
+  repair() {
+    for (const { mesh, base } of this.def) {
+      (mesh.geometry.getAttribute('position').array as Float32Array).set(base); mesh.geometry.getAttribute('position').needsUpdate = true;
+      const U = mesh.geometry.getAttribute('uvl') as BufferAttribute; if (U) { for (let i = 0; i < U.count; i++) U.setW(i, 0); U.needsUpdate = true; }
+    }
+    for (const o of Object.values(this.pieces)) if (o) o.visible = true;
+    this.aplicados = 0;
+  }
+
+  /** steer en rad, v en m/s, tires = ponchada por rueda. */
+  update(dt: number, v: number, steer: number, flat: boolean[], roll: number, pitch: number, heave = 0) {
+    this.rot += (v / WHEEL_Y) * dt;
+    for (let i = 0; i < 4; i++) {
+      const w = this.wheels[i], f = flat[i]; if (i < 2) w.rotation.y = steer;
+      this.spin[i].rotation.x = (i % 2 ? -1 : 1) * this.rot; w.scale.set(f ? 1.16 : 1, f ? 0.84 : 1, 1); w.position.y = WHEEL_Y * (f ? 0.8 : 1);
+      if (f) this.spin[i].rotation.x += Math.sin(this.rot * 2) * 0.05;
+    }
+    const sink = 0.035, r = ((flat[1] ? 1 : 0) + (flat[3] ? 1 : 0) - (flat[0] ? 1 : 0) - (flat[2] ? 1 : 0)) * sink, p = ((flat[0] ? 1 : 0) + (flat[1] ? 1 : 0) - (flat[2] ? 1 : 0) - (flat[3] ? 1 : 0)) * sink * 0.5;
+    this.body.rotation.z = roll + r; this.body.rotation.x = pitch + p; this.body.position.y = heave;
+  }
+  /** Coche translúcido para el fantasma: sin sombra, faros ni choque. */
+  fantasma() {
+    for (const m of [this.mat, this.glassMat]) { m.transparent = true; m.opacity = 0.34; m.depthWrite = false; }
+    const l = this.lights.material as MeshBasicMaterial; l.transparent = true; l.opacity = 0.5; this.shadow.visible = this.beam.visible = false; (this.glow.material as MeshBasicMaterial).opacity = 0.4;
+  }
+  freno(on: boolean) { (this.lights.material as MeshBasicMaterial).color.setScalar(on ? 1.25 : 1); }
+
+  dispose() {
+    this.body.traverse((o) => { const m = o as Mesh; if (m.isMesh) m.geometry.dispose(); }); this.own.forEach((o) => o.dispose()); this.own = [];
+    this.body.clear(); this.root.clear(); this.root.add(this.body); this.wheels = []; this.spin = []; this.def = []; this.pieces = {}; this.anclas = {}; this.aplicados = 0; this.lastVersion = -1;
+  }
+}

@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "packs": [
+    { "id": "pack_rines_neon", "nombre": "Rines Neón", "precioMXN": 19, "descripcion": "Cuatro colores vivos para cualquier diseño de rin." },
+    { "id": "pack_carbono", "nombre": "Fibra Total", "precioMXN": 49, "descripcion": "Cofre con toma en fibra, espejos aero y faldón con aletas." },
+    { "id": "pack_luz", "nombre": "Luz de Meet", "precioMXN": 29, "descripcion": "Focos navaja, barra trasera y tintes de foco especiales." },
+    { "id": "pack_aero", "nombre": "Aero Callejero", "precioMXN": 49, "descripcion": "Defensas drift y alerón GT. Se ve más, corre igual." }
+  ],
+  "piezas": [
+    { "id": "body_kitsune", "nombre": "Kitsune S", "slot": "carroceria", "categoria": "Defensas", "forma": "kitsune", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "body_torii", "nombre": "Torii R", "slot": "carroceria", "categoria": "Defensas", "forma": "torii", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+
+    { "id": "paint_rojo", "nombre": "Rojo Semáforo", "slot": "pintura", "categoria": "Pintura", "color": "#d3141f", "acabado": "brillante", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "paint_cian", "nombre": "Cian Malecón", "slot": "pintura", "categoria": "Pintura", "color": "#1f9fdc", "acabado": "brillante", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "paint_amarillo", "nombre": "Amarillo Taxi", "slot": "pintura", "categoria": "Pintura", "color": "#f0b90c", "acabado": "brillante", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "paint_morado", "nombre": "Morado Medianoche", "slot": "pintura", "categoria": "Pintura", "color": "#5a22a0", "acabado": "metalizado", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "paint_verde", "nombre": "Verde Limón", "slot": "pintura", "categoria": "Pintura", "color": "#5fb71e", "acabado": "brillante", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "paint_plata", "nombre": "Plata Callejón", "slot": "pintura", "categoria": "Pintura", "color": "#8d8e98", "acabado": "metalizado", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "paint_naranja", "nombre": "Naranja Cono", "slot": "pintura", "categoria": "Pintura", "color": "#ee5a10", "acabado": "brillante", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "paint_grafito", "nombre": "Grafito Mate", "slot": "pintura", "categoria": "Pintura", "color": "#26272d", "acabado": "mate", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "paint_turquesa", "nombre": "Turquesa Jade", "slot": "pintura", "categoria": "Pintura", "color": "#1fb5a0", "acabado": "metalizado", "precioMXN": 0, "rareza": "raro", "origen": "racha", "dias": 2 },
+    { "id": "paint_perla", "nombre": "Perla Atardecer", "slot": "pintura", "categoria": "Pintura", "color": "#c9407c", "color2": "#ff9a3c", "acabado": "perla", "precioMXN": 0, "rareza": "epico", "origen": "racha", "dias": 7 },
+
+    { "id": "vinil_nada", "nombre": "Sin vinil", "slot": "vinil", "categoria": "Vinilos", "patron": 0, "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "vinil_franjas", "nombre": "Doble Franja", "slot": "vinil", "categoria": "Vinilos", "patron": 1, "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "vinil_tajo", "nombre": "Tajo", "slot": "vinil", "categoria": "Vinilos", "patron": 2, "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "vinil_mitad", "nombre": "Dos Tonos", "slot": "vinil", "categoria": "Vinilos", "patron": 6, "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "vinil_degradado", "nombre": "Degradado", "slot": "vinil", "categoria": "Vinilos", "patron": 3, "precioMXN": 0, "rareza": "raro", "origen": "gratis" },
+    { "id": "vinil_facetas", "nombre": "Facetas", "slot": "vinil", "categoria": "Vinilos", "patron": 4, "precioMXN": 0, "rareza": "raro", "origen": "racha", "dias": 3 },
+    { "id": "vinil_rayo", "nombre": "Rayo", "slot": "vinil", "categoria": "Vinilos", "patron": 5, "precioMXN": 0, "rareza": "raro", "origen": "racha", "dias": 5 },
+
+    { "id": "rin_seis", "nombre": "Seis Puntas", "slot": "rines", "categoria": "Rines", "forma": "seis", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "rin_cinco", "nombre": "Cinco Dobles", "slot": "rines", "categoria": "Rines", "forma": "cinco", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "rin_malla", "nombre": "Malla Diez", "slot": "rines", "categoria": "Rines", "forma": "malla", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "rin_turbo", "nombre": "Ventilador", "slot": "rines", "categoria": "Rines", "forma": "turbo", "precioMXN": 0, "rareza": "raro", "origen": "gratis" },
+
+    { "id": "rincolor_plata", "nombre": "Plata", "slot": "colorRines", "categoria": "Rines", "color": "#c9ccd6", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "rincolor_negro", "nombre": "Negro", "slot": "colorRines", "categoria": "Rines", "color": "#1d1d22", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "rincolor_blanco", "nombre": "Blanco", "slot": "colorRines", "categoria": "Rines", "color": "#f2f2f2", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "rincolor_bronce", "nombre": "Bronce", "slot": "colorRines", "categoria": "Rines", "color": "#a8692c", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "rincolor_naranja", "nombre": "Naranja Neón", "slot": "colorRines", "categoria": "Rines", "color": "#ff7a12", "precioMXN": 19, "rareza": "raro", "origen": "pack", "pack": "pack_rines_neon" },
+    { "id": "rincolor_verde", "nombre": "Verde Neón", "slot": "colorRines", "categoria": "Rines", "color": "#25e06a", "precioMXN": 19, "rareza": "raro", "origen": "pack", "pack": "pack_rines_neon" },
+    { "id": "rincolor_magenta", "nombre": "Magenta Neón", "slot": "colorRines", "categoria": "Rines", "color": "#c322e8", "precioMXN": 19, "rareza": "raro", "origen": "pack", "pack": "pack_rines_neon" },
+    { "id": "rincolor_cian", "nombre": "Cian Neón", "slot": "colorRines", "categoria": "Rines", "color": "#18cdf0", "precioMXN": 19, "rareza": "raro", "origen": "pack", "pack": "pack_rines_neon" },
+
+    { "id": "llanta_calle", "nombre": "Calle", "slot": "llantas", "categoria": "Llantas", "forma": "calle", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "llanta_bajo", "nombre": "Perfil Bajo", "slot": "llantas", "categoria": "Llantas", "forma": "perfilBajo", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "llanta_grueso", "nombre": "Perfil Grueso", "slot": "llantas", "categoria": "Llantas", "forma": "grueso", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "llanta_letras", "nombre": "Marcas Blancas", "slot": "llantas", "categoria": "Llantas", "forma": "letras", "precioMXN": 0, "rareza": "raro", "origen": "racha", "dias": 4 },
+
+    { "id": "def_del_calle", "nombre": "Delantera Calle", "slot": "defensaDelantera", "categoria": "Defensas", "forma": "calle", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "def_del_circuito", "nombre": "Delantera Circuito", "slot": "defensaDelantera", "categoria": "Defensas", "forma": "circuito", "precioMXN": 0, "rareza": "raro", "origen": "gratis" },
+    { "id": "def_del_drift", "nombre": "Delantera Drift", "slot": "defensaDelantera", "categoria": "Defensas", "forma": "drift", "precioMXN": 49, "rareza": "epico", "origen": "pack", "pack": "pack_aero" },
+    { "id": "def_tra_calle", "nombre": "Trasera Calle", "slot": "defensaTrasera", "categoria": "Defensas", "forma": "calle", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "def_tra_circuito", "nombre": "Trasera Difusor", "slot": "defensaTrasera", "categoria": "Defensas", "forma": "circuito", "precioMXN": 0, "rareza": "raro", "origen": "gratis" },
+    { "id": "def_tra_drift", "nombre": "Trasera Drift", "slot": "defensaTrasera", "categoria": "Defensas", "forma": "drift", "precioMXN": 49, "rareza": "epico", "origen": "pack", "pack": "pack_aero" },
+    { "id": "faldon_calle", "nombre": "Faldón Calle", "slot": "faldones", "categoria": "Defensas", "forma": "calle", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+
+    { "id": "spoiler_ninguno", "nombre": "Sin alerón", "slot": "spoiler", "categoria": "Spoilers", "forma": "ninguno", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "spoiler_cola", "nombre": "Cola de Pato", "slot": "spoiler", "categoria": "Spoilers", "forma": "cola", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "spoiler_medio", "nombre": "Puente Medio", "slot": "spoiler", "categoria": "Spoilers", "forma": "medio", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "spoiler_gt", "nombre": "Alerón GT", "slot": "spoiler", "categoria": "Spoilers", "forma": "gt", "precioMXN": 49, "rareza": "epico", "origen": "pack", "pack": "pack_aero" },
+
+    { "id": "cofre_liso", "nombre": "Cofre Normal", "slot": "cofre", "categoria": "Cofres", "forma": "liso", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "cofre_toma", "nombre": "Toma de Aire", "slot": "cofre", "categoria": "Cofres", "forma": "toma", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "cofre_carbono", "nombre": "Cofre de Carbono", "slot": "cofre", "categoria": "Fibra de carbono", "forma": "carbono", "precioMXN": 0, "rareza": "raro", "origen": "gratis" },
+    { "id": "cofre_carbono_toma", "nombre": "Carbono con Toma", "slot": "cofre", "categoria": "Fibra de carbono", "forma": "carbonoToma", "precioMXN": 49, "rareza": "epico", "origen": "pack", "pack": "pack_carbono" },
+    { "id": "espejo_serie", "nombre": "Espejos de Serie", "slot": "espejos", "categoria": "Fibra de carbono", "forma": "serie", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "espejo_aero", "nombre": "Espejos Aero", "slot": "espejos", "categoria": "Fibra de carbono", "forma": "aero", "precioMXN": 49, "rareza": "raro", "origen": "pack", "pack": "pack_carbono" },
+    { "id": "faldon_aero", "nombre": "Faldón con Aletas", "slot": "faldones", "categoria": "Fibra de carbono", "forma": "aero", "precioMXN": 49, "rareza": "raro", "origen": "pack", "pack": "pack_carbono" },
+
+    { "id": "vidrio_claro", "nombre": "Claro", "slot": "vidrios", "categoria": "Vidrios", "color": "#53627a", "opacidad": 0.38, "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "vidrio_medio", "nombre": "Tinte 35", "slot": "vidrios", "categoria": "Vidrios", "color": "#262a38", "opacidad": 0.66, "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "vidrio_oscuro", "nombre": "Tinte 20", "slot": "vidrios", "categoria": "Vidrios", "color": "#14151f", "opacidad": 0.84, "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "vidrio_limo", "nombre": "Tinte 5", "slot": "vidrios", "categoria": "Vidrios", "color": "#07070c", "opacidad": 0.97, "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+
+    { "id": "foco_del_filo", "nombre": "Filo", "slot": "focosDelanteros", "categoria": "Focos", "forma": "filo", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "foco_del_aros", "nombre": "Doble Aro", "slot": "focosDelanteros", "categoria": "Focos", "forma": "aros", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "foco_del_navaja", "nombre": "Navaja", "slot": "focosDelanteros", "categoria": "Focos", "forma": "navaja", "precioMXN": 29, "rareza": "raro", "origen": "pack", "pack": "pack_luz" },
+    { "id": "foco_tra_bloque", "nombre": "Bloque", "slot": "focosTraseros", "categoria": "Focos", "forma": "bloque", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "foco_tra_doble", "nombre": "Doble Bloque", "slot": "focosTraseros", "categoria": "Focos", "forma": "doble", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "foco_tra_barra", "nombre": "Barra", "slot": "focosTraseros", "categoria": "Focos", "forma": "barra", "precioMXN": 29, "rareza": "raro", "origen": "pack", "pack": "pack_luz" },
+    { "id": "tinte_foco_blanco", "nombre": "Luz Blanca", "slot": "tinteFocos", "categoria": "Focos", "color": "#fff6e2", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "tinte_foco_ambar", "nombre": "Luz Ámbar", "slot": "tinteFocos", "categoria": "Focos", "color": "#ffc04a", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "tinte_foco_hielo", "nombre": "Luz Hielo", "slot": "tinteFocos", "categoria": "Focos", "color": "#a9d8ff", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "tinte_foco_rosa", "nombre": "Luz Rosa", "slot": "tinteFocos", "categoria": "Focos", "color": "#ff8ad4", "precioMXN": 29, "rareza": "raro", "origen": "pack", "pack": "pack_luz" },
+    { "id": "tinte_tra_rojo", "nombre": "Calavera Roja", "slot": "tinteTraseros", "categoria": "Focos", "color": "#ffffff", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "tinte_tra_humo", "nombre": "Calavera Ahumada", "slot": "tinteTraseros", "categoria": "Focos", "color": "#8a6a70", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+
+    { "id": "neon_apagado", "nombre": "Sin neón", "slot": "neon", "categoria": "Neón", "color": "#000000", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "neon_cian", "nombre": "Cian", "slot": "neon", "categoria": "Neón", "color": "#16e0f4", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "neon_magenta", "nombre": "Magenta", "slot": "neon", "categoria": "Neón", "color": "#ff22c8", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "neon_morado", "nombre": "Morado", "slot": "neon", "categoria": "Neón", "color": "#9a35ff", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "neon_verde", "nombre": "Verde", "slot": "neon", "categoria": "Neón", "color": "#22f25c", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "neon_naranja", "nombre": "Naranja", "slot": "neon", "categoria": "Neón", "color": "#ff8a14", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "neon_rojo", "nombre": "Rojo", "slot": "neon", "categoria": "Neón", "color": "#ff2a2a", "precioMXN": 0, "rareza": "raro", "origen": "racha", "dias": 3 },
+
+    { "id": "escape_simple", "nombre": "Escape Simple", "slot": "escape", "categoria": "Defensas", "forma": "simple", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "escape_doble", "nombre": "Escape Doble", "slot": "escape", "categoria": "Defensas", "forma": "doble", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "escape_titanio", "nombre": "Escape Titanio", "slot": "escape", "categoria": "Defensas", "forma": "titanio", "precioMXN": 0, "rareza": "raro", "origen": "racha", "dias": 6 },
+
+    { "id": "placa_blanca", "nombre": "Placa Blanca", "slot": "matricula", "categoria": "Matrícula", "color": "#e9e6da", "color2": "#23233a", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "placa_negra", "nombre": "Placa Negra", "slot": "matricula", "categoria": "Matrícula", "color": "#16161c", "color2": "#ffb640", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "placa_neon", "nombre": "Placa Atardecer", "slot": "matricula", "categoria": "Matrícula", "color": "#5a1f66", "color2": "#ffc27a", "precioMXN": 0, "rareza": "raro", "origen": "racha", "dias": 2 }
+  ]
+}

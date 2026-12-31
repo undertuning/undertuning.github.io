@@ -1,0 +1,82 @@
+import { CAR, cajas, type CarSim } from '../car/physics';
+import { ATAJOS, BASURA, caminoCiudad, esAsfalto, MUROS, PITS, RAMPAS, relieve, SOLIDOS, VIDRIOS, type Rampa } from './cityLayout';
+import { densifica, redondea, Ruta, Track } from './types';
+
+const HASH = 24;
+function rejilla<T extends { x: number; z: number }>(a: T[], ext: (t: T) => number) {
+  const m = new Map<string, T[]>();
+  for (const t of a) { const e = ext(t); for (let i = Math.floor((t.x - e) / HASH); i <= Math.floor((t.x + e) / HASH); i++) for (let j = Math.floor((t.z - e) / HASH); j <= Math.floor((t.z + e) / HASH); j++) { const k = `${i},${j}`; (m.get(k) ?? m.set(k, []).get(k)!).push(t); } }
+  const vacio: T[] = []; return (x: number, z: number) => m.get(`${Math.floor(x / HASH)},${Math.floor(z / HASH)}`) ?? vacio;
+}
+const local = (r: Rampa, x: number, z: number) => { const s = Math.sin(r.yaw), c = Math.cos(r.yaw), dx = x - r.x, dz = z - r.z; return { t: (dx * s + dz * c) / r.l + 0.5, w: dx * c - dz * s }; };
+
+export class CityTrack implements Track {
+  id = 'ciudad' as const; nombre = 'Ciudad Callejera'; camino = caminoCiudad(); largo: number; checkpoints: number[]; rutas: Ruta[]; s0: number;
+  /** Basura ya golpeada en esta carrera. */
+  tirada = new Set<number>();
+  private sol = rejilla(SOLIDOS, (s) => Math.max(s.l, s.w) + 3.2);
+  private ram = rejilla(RAMPAS, (r) => r.l / 2 + 4); private bas = rejilla(BASURA.map((b, i) => ({ ...b, i })), () => 3); private vid = rejilla(VIDRIOS.map((v, i) => ({ ...v, i })), (v) => v.r + 3);
+  private pisa = new WeakMap<CarSim, { v: Set<number>; b: boolean[]; s: number }>();
+
+  /** desde/hasta = índices de checkpoint del tramo (0 = salida). */
+  constructor(desde = 0, hasta = 6) {
+    const en = (x: number, z: number) => this.camino.proyecta(x, z).s;
+    const S = [en(0, -20), en(0, 215), en(58, 520), en(200, 760), en(520, 590), en(556, 300), en(420, -30)];
+    this.s0 = S[desde]; this.largo = S[hasta] - this.s0; this.checkpoints = S.slice(desde + 1, hasta + 1).map((s) => s - this.s0);
+    this.rutas = [{ id: 'principal', nombre: 'Avenida', atajo: false, desde: 0, hasta: this.largo, camino: this.camino, ancho: 4.5 }];
+    for (const a of ATAJOS) {
+      const d = en(...a.entra) - this.s0, h = en(...a.sale) - this.s0; if (d < 0 || h > this.largo) continue;
+      this.rutas.push({ id: `atajo${a.id}`, nombre: a.nombre, atajo: true, desde: d, hasta: h, camino: densifica(redondea(a.pts, 12), 2, relieve), ancho: a.ancho });
+    }
+  }
+  reinicia() { this.tirada.clear(); this.pisa = new WeakMap(); }
+
+  suelo(x: number, z: number, y: number) {
+    let h = relieve(x, z); const borde = !esAsfalto(x, z); if (borde) h += 0.15;
+    for (const r of this.ram(x, z)) { const q = local(r, x, z); if (q.t >= 0 && q.t <= 1 && Math.abs(q.w) < r.w / 2) { const hr = relieve(r.x, r.z) + r.h0 + (r.h1 - r.h0) * q.t; if (hr > h && hr < y + 0.8) h = hr; } }
+    return { h, borde };
+  }
+  colisiona(c: CarSim) {
+    const R = CAR.ANCHO, s = Math.sin(c.yaw), k = Math.cos(c.yaw);
+    for (const o of [1.22, 0, -1.22]) {
+      const X = c.x + s * o, Z = c.z + k * o;
+      for (const m of MUROS) {
+        if (X < m.ax - 1 || X > m.bx + 1 || Z < m.az - 1 || Z > m.bz + 1) continue;
+        const px = Math.max(m.ax, Math.min(m.bx, X)), pz = Math.max(m.az, Math.min(m.bz, Z)), dx = X - px, dz = Z - pz, d = Math.hypot(dx, dz), side = dx * m.nx + dz * m.nz;
+        if (side < -0.05 && d < R) { c.contacto(m.nx, m.nz, R - side, px, pz, 'muro'); continue; }
+        if (d >= R) continue; const nx = d > 1e-4 ? dx / d : m.nx, nz = d > 1e-4 ? dz / d : m.nz; c.contacto(nx, nz, R - d, px, pz, 'muro');
+      }
+    }
+    const base = relieve(c.x, c.z);
+    for (const b of this.sol(c.x, c.z)) {
+      if (c.y > base + b.h - 0.25) continue; const q = cajas(c.x, c.z, c.yaw, CAR.LARGO, CAR.ANCHO, b.x, b.z, b.yaw, b.l, b.w);
+      if (q) c.contacto(q.nx, q.nz, q.pen, q.x, q.z, b.tipo === 'auto' ? 'trafico' : 'objeto', 0, 0, b.tipo === 'bolardo' || b.tipo === 'caja' ? 0.6 : 1);
+    }
+    for (const r of this.ram(c.x, c.z)) {
+      const q = cajas(c.x, c.z, c.yaw, CAR.LARGO, CAR.ANCHO - 0.1, r.x, r.z, r.yaw, r.l / 2, r.w / 2); if (!q) continue;
+      const u = local(r, q.x, q.z), hs = base + r.h0 + (r.h1 - r.h0) * Math.max(0, Math.min(1, u.t)); if (hs > c.y + 0.7) c.contacto(q.nx, q.nz, Math.min(q.pen, 0.5), q.x, q.z, 'objeto');
+    }
+    if (!c.suelo) return;
+    let m = this.pisa.get(c); if (!m) this.pisa.set(c, (m = { v: new Set(), b: [false, false, false, false], s: 0 }));
+    const v = Math.abs(c.vel);
+    for (let i = 0; i < 4; i++) {
+      const [wx, wz] = c.rueda(i), bo = !esAsfalto(wx, wz);
+      if (bo !== m.b[i]) { m.b[i] = bo; if (bo && v > 14) { c.danaLlanta(i, 0.008 + (v - 14) * 0.0009); c.curbT = 0.12; } }
+      for (const g of this.vid(wx, wz)) { const id = g.i * 4 + i, en = Math.hypot(wx - g.x, wz - g.z) < g.r; if (en && !m.v.has(id)) { m.v.add(id); c.danaLlanta(i, 0.55); c.ev.push({ t: 'vidrio', x: wx, y: c.y, z: wz }); } else if (!en && m.v.has(id)) m.v.delete(id); }
+    }
+    for (const b of this.bas(c.x, c.z)) {
+      if (this.tirada.has(b.i)) continue; const dx = b.x - c.x, dz = b.z - c.z, f = dx * s + dz * k, l = dx * k - dz * s; if (Math.abs(f) > 2.3 || Math.abs(l) > 1.15) continue;
+      this.tirada.add(b.i); c.ev.push({ t: 'basura', id: b.i, x: b.x, y: c.y, z: b.z }); if (b.tipo === 'papel') continue;
+      const kf = b.tipo === 'bote' ? 0.05 : 0.025; c.vx *= 1 - kf; c.vz *= 1 - kf; c.danaLlanta(f > 0 ? (l > 0 ? 0 : 1) : l > 0 ? 2 : 3, b.tipo === 'bote' ? 0.07 : 0.035);
+    }
+  }
+  /** Principal si estoy cerca; si no, el atajo en el que voy, a escala del tramo que sustituye. */
+  avance(c: CarSim) {
+    let p = this.camino.proyecta(c.x, c.z, c.hint); if (p.dist < 12.5) { c.hint = p.i; return p.s - this.s0; }
+    for (const r of this.rutas) if (r.atajo) { const q = r.camino.proyecta(c.x, c.z); if (q.dist < 9) { const s = r.desde + (q.s / r.camino.largo) * (r.hasta - r.desde); c.hint = Math.round((s + this.s0) / 2); return s; } }
+    p = this.camino.proyecta(c.x, c.z); c.hint = p.i; return p.s - this.s0;
+  }
+  salida(slot: number) { return this.camino.en(this.s0 - (slot > 1 ? 9 : 0), slot % 2 ? 3 : -3); }
+  rescate(s: number, c: CarSim) { const m = this.camino.en(Math.max(4, s + this.s0), 2); c.hint = Math.round((s + this.s0) / 2); return m; }
+  enPits(c: CarSim) { return PITS.some((p) => Math.abs(c.x - p.x) < p.rx && Math.abs(c.z - p.z) < p.rz); }
+}
