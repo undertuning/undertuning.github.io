@@ -45,11 +45,16 @@ export class App {
   // ------------------------------------------------------------- pantalla y calidad
   private aplicaAjustes() { const a = datos.ajustes; audio.ajusta(a.volumen, a.silencio); this.ent.autoGas = a.autoGas; this.alto = a.calidad !== 'rendimiento'; this.esc = 1; }
   tam() { const w = innerWidth, hh = innerHeight, tope = datos.ajustes.calidad === 'rendimiento' ? 1 : datos.ajustes.calidad === 'alto' ? 2 : 1.75; this.r.setPixelRatio(Math.max(0.6, Math.min(devicePixelRatio || 1, tope) * this.esc)); this.r.setSize(w, hh, false); this.cam.aspect = w / hh; this.cam.updateProjectionMatrix(); this.vista?.cam.aspecto(w, hh); }
-  /** En automático baja resolución y luego efectos si no llega a 45 fps. Nunca toca la simulación. */
+  private prevFps = 0; private paso: 'res' | 'fx' | '' = ''; private inutil = { res: false, fx: false };
+  /** En automático baja resolución y luego efectos si no llega a 45 fps, y lo deshace si no ayudó. Nunca toca la simulación. */
   private mide(t: number) {
     if (this.verFps && this.ft.length === 45) { this.verFps.textContent = `${Math.round(this.fps)} fps, ${this.r.info.render.calls} dibujos, ${Math.round(this.r.info.render.triangles / 1000)}k tri, ×${this.r.getPixelRatio().toFixed(2)}`; if (!this.verFps.isConnected) document.body.append(this.verFps); }
     if (this.t0) this.ft.push(t - this.t0); this.t0 = t; if (this.ft.length < 90) return; const o = [...this.ft].sort((a, b) => a - b); this.fps = 1000 / o[45]; this.ft = []; if (datos.ajustes.calidad !== 'auto' || document.hidden || this.estado === 'carga') return;
-    if (this.fps < 45) { if (this.esc > 0.62) { this.esc -= 0.14; this.tam(); } else if (this.alto) { this.alto = false; this.vista?.calidad({ alto: false }); } }
+    if (this.paso && this.fps < this.prevFps * 1.08) { // el freno está en otro lado: devuelve la nitidez y no insiste
+      this.inutil[this.paso] = true; if (this.paso === 'res') { this.esc = 1; this.tam(); } else { this.alto = true; this.vista?.calidad({ alto: true }); } this.paso = ''; return;
+    }
+    this.paso = ''; if (this.fps >= 45) return; this.prevFps = this.fps;
+    if (!this.inutil.res && this.esc > 0.62) { this.paso = 'res'; this.esc -= 0.14; this.tam(); } else if (!this.inutil.fx && this.alto && this.vista) { this.paso = 'fx'; this.alto = false; this.vista.calidad({ alto: false }); }
   }
   private limpia() { this.ui.replaceChildren(); this.gar?.dispose(); this.gar = null; this.lob?.dispose(); this.lob = null; this.vista?.dispose(); this.vista = null; this.hud = null; this.scene = new Scene(); this.ent.activa = false; this.ent.suelta(); audio.motor(0, 0, 0, 0, false); }
   aviso(t: string) { this.ui.querySelector('.aviso')?.remove(); const e = h(`<div class="aviso" role="status">${esc(t)}</div>`); this.ui.append(e); setTimeout(() => e.remove(), 2600); }
@@ -146,7 +151,7 @@ export class App {
     const semilla = modo === 'contrarreloj' ? t.semilla : (Date.now() & 0xffffff); let riv: Rival[] = rev ?? []; if (!rev && modo !== 'contrarreloj' && !fant) { const sala = await multijugador.creaSala({ modo, plazas: modo === 'versus' ? 2 : 4, semilla }); riv = sala.participantes.map((p) => ({ nombre: p.nombre, setup: p.setup, habilidad: p.habilidad, bot: p.bot })); await sala.esperaSalida(); }
     const f = modo === 'contrarreloj' || fant ? leeFantasma(t.id) : null; this.ult = { modo, t, fant, rivales: riv }; const c = (this.carrera = new Carrera({ modo, track: this.pista(t), tramo: t.id, semilla: modo === 'contrarreloj' || fant ? t.semilla : semilla, densidad: t.densidad, jugador: { nombre: datos.ajustes.nombre, setup: datos.setup }, rivales: riv, fantasma: f }));
     const v = new RaceView(this.r, c, { alto: this.alto }); v.vibracion = datos.ajustes.vibracion; v.cam.vibra = !matchMedia('(prefers-reduced-motion: reduce)').matches; v.cam.aspecto(innerWidth, innerHeight); await v.prepara((p) => { ($(L, 'i') as HTMLElement).style.width = `${p * 100}%`; }); this.vista = v; audio.ambiente(t.pista === 'puente' ? 'mar' : 'ciudad');
-    this.hud = new Hud(c, this.ent, { pausa: () => this.pausar(), rescate: () => c.rescata() }, datos.ajustes.autoGas); this.ui.replaceChildren(this.hud.el); this.estado = 'carrera'; this.ent.activa = true; this.pausa = false; this.ft = []; this.cuadro = (dt) => this.corriendo(dt); try { this.wake = await (navigator as never as { wakeLock?: { request(k: string): Promise<never> } }).wakeLock?.request('screen') ?? null; } catch { this.wake = null; } if (!datos.ajustes.tutorial) this.tutorial();
+    this.hud = new Hud(c, this.ent, { pausa: () => this.pausar(), rescate: () => c.rescata() }, datos.ajustes.autoGas); this.ui.replaceChildren(this.hud.el); this.estado = 'carrera'; this.ent.activa = true; this.pausa = false; this.ft = []; this.paso = ''; this.inutil = { res: false, fx: false }; this.cuadro = (dt) => this.corriendo(dt); try { this.wake = await (navigator as never as { wakeLock?: { request(k: string): Promise<never> } }).wakeLock?.request('screen') ?? null; } catch { this.wake = null; } if (!datos.ajustes.tutorial) this.tutorial();
   }
   private tFin = 0;
   corriendo(dt: number) {
