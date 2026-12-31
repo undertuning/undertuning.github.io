@@ -34,7 +34,7 @@ export class Bot {
     this.inp.steer = clamp(-ang * (puente ? 3.4 : 2.7) + c.yawRate * 0.12, -1, 1);
     // velocidad segura por curvatura dentro de la distancia de frenado
     let vs = 999; const ag = (12.5 + 3 * this.habilidad) * (1 - 0.12 * c.nPonchadas);
-    for (let a = 0; a < 8 + (v * v) / 24; a += P.paso * 2) { const k = Math.abs(P.en(pr.s + a).k); if (k > 0.002) vs = Math.min(vs, Math.sqrt(ag / k + 2 * 12 * Math.max(0, a - 4))); }
+    for (let a = 0; a < 8 + (v * v) / 24; a += P.paso * 2) { const k = Math.abs(P.curva(pr.s + a)); if (k > 0.002) vs = Math.min(vs, Math.sqrt(ag / k + 2 * 12 * Math.max(0, a - 4))); }
     if (R.atajo) vs = Math.min(vs, 27 + 5 * this.habilidad);
     let techo = 57 + 8 * this.habilidad; if (delta > 40) techo *= 1 - Math.min(0.12, (delta - 40) / 1500); // si se escapa, afloja; nunca corre de más
     vs = Math.min(vs, techo); this.inp.gas = v < vs ? 1 : 0; this.inp.freno = Math.max(v > vs + 1.5 ? clamp((v - vs) / 5, 0.25, 1) : 0, this.freno); if (this.inp.freno > 0.1) this.inp.gas = 0; this.inp.mano = false;

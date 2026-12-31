@@ -28,7 +28,7 @@ export class GarageScene {
   }
   /** El reflejo es el mismo coche con Y invertida debajo del piso translúcido. */
   private refleja() { this.espejo.clear(); const c = this.auto.root.clone(true); c.scale.y = -1; c.position.y = -0.03; const fuera: Object3D[] = []; c.traverse((o) => { const m = o as Mesh; if (m.isMesh) { m.renderOrder = -2; if ((m.material as { depthWrite?: boolean }).depthWrite === false) fuera.push(o); } }); fuera.forEach((o) => o.removeFromParent()); this.espejo.add(c); }
-  pon(s: Setup) { this.auto.apply(s); this.auto.setNoche(0); this.refleja(); }
+  pon(s: Setup) { this.auto.apply(s); this.auto.update(0, 0, 0, [false, false, false, false], 0, 0); this.auto.setNoche(0); this.refleja(); }
   update(dt: number) { this.pausa = Math.max(0, this.pausa - dt); if (!this.pausa) this.giro.rotation.y += this.vel * dt; }
   dispose() { this.auto.dispose(); this.mats.forEach((m) => m.dispose()); this.group.traverse((o) => { const m = o as Mesh; if (m.geometry) m.geometry.dispose(); }); }
 }

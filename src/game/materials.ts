@@ -21,6 +21,13 @@ vec3 fogged(vec3 col, vec3 w){
   return mix(col, mix(uFogA, uFogB, s), f);
 }`;
 
+/** Trazo del puente en una textura: el vértice lo lee para doblar un módulo recto. aK = primera muestra del módulo. */
+export const trazo = { uPath: { value: null as Texture | null } };
+export const TRAZO_W = 128;
+const DOBLA = /* glsl */ `in float aK; uniform highp sampler2D uPath;
+  vec4 tr(int i){ return texelFetch(uPath, ivec2(i % ${TRAZO_W}, i / ${TRAZO_W}), 0); }
+  vec4 dobla(vec3 p){ float q = aK + p.z * 0.25, i = floor(q); vec4 m = mix(tr(int(i)), tr(int(i) + 1), q - i); return vec4(m.x + p.x * cos(m.w), m.y + p.y, m.z - p.x * sin(m.w), 1.0); }`;
+
 let cache: {
   tex: ReturnType<typeof worldTextures>; ground: Texture; glow: Record<string, Texture>;
 } | null = null;
@@ -30,15 +37,15 @@ export const assets = () => (cache ??= {
 });
 
 /** Material único del escenario: luz horneada en color × textura en capas. */
-export function worldMaterial(mirror = false, dim = 1): ShaderMaterial {
+export function worldMaterial(mirror = false, dim = 1, dobla = false): ShaderMaterial {
   return new ShaderMaterial({
     glslVersion: GLSL3,
-    uniforms: { ...env, uTex: { value: assets().tex }, uDim: { value: dim } },
+    uniforms: { ...env, ...trazo, uTex: { value: assets().tex }, uDim: { value: dim } },
     side: mirror ? DoubleSide : FrontSide,
     vertexShader: /* glsl */ `
-      in vec3 color; in vec4 uvl; out vec3 vC; out vec3 vUv; out vec3 vW;
+      in vec3 color; in vec4 uvl; out vec3 vC; out vec3 vUv; out vec3 vW; ${dobla ? DOBLA : ''}
       void main(){
-        vC = color; vUv = uvl.xyz; vec4 w = modelMatrix * vec4(position, 1.0);
+        vC = color; vUv = uvl.xyz; vec4 w = ${dobla ? 'dobla(position)' : 'modelMatrix * vec4(position, 1.0)'};
         ${mirror ? 'w.y = min(2.0 * uvl.w - w.y, uvl.w) - 0.05;' : ''}
         vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
       }`,
@@ -64,11 +71,11 @@ export function worldMaterial(mirror = false, dim = 1): ShaderMaterial {
 export function groundMaterial(o: { wet?: boolean; lines?: 'bridge' | 'none'; tint?: number } = {}): ShaderMaterial {
   const m = new ShaderMaterial({
     glslVersion: GLSL3,
-    uniforms: { ...env, uTex: { value: assets().ground }, uWet: { value: o.wet ? 1 : 0 }, uTint: { value: new Color(o.tint ?? 0xffffff).convertLinearToSRGB() } },
+    uniforms: { ...env, ...trazo, uTex: { value: assets().ground }, uWet: { value: o.wet ? 1 : 0 }, uTint: { value: new Color(o.tint ?? 0xffffff).convertLinearToSRGB() } },
     transparent: !!o.wet,
     vertexShader: /* glsl */ `
-      in vec3 color; in vec4 uvl; out vec3 vC; out vec4 vUv; out vec3 vW;
-      void main(){ vC = color; vUv = uvl; vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      in vec3 color; in vec4 uvl; out vec3 vC; out vec4 vUv; out vec3 vW; ${o.lines === 'bridge' ? DOBLA : ''}
+      void main(){ vC = color; vUv = uvl; vec4 w = ${o.lines === 'bridge' ? 'dobla(position)' : 'modelMatrix * vec4(position,1.0)'}; vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `
       in vec3 vC; in vec4 vUv; in vec3 vW; out vec4 o; uniform sampler2D uTex; uniform float uWet; uniform vec3 uTint;
       ${FOG_GLSL}
@@ -115,16 +122,16 @@ export const glowMaterial = (tex: string, opacity = 1) => new MeshBasicMaterial(
 });
 
 /** Halos y conos de luz horneados en una sola malla aditiva por zona. */
-export function haloMaterial(tex = 'round'): ShaderMaterial {
+export function haloMaterial(tex = 'round', dobla = false): ShaderMaterial {
   return new ShaderMaterial({
-    glslVersion: GLSL3, uniforms: { ...env, uTex: { value: assets().glow[tex] } },
+    glslVersion: GLSL3, uniforms: { ...env, ...trazo, uTex: { value: assets().glow[tex] } },
     transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide,
-    vertexShader: `in vec3 color; in vec4 uvl; out vec3 vC; out vec2 vUv; out vec3 vW;
-      void main(){ vC=color; vUv=uvl.xy; vec4 w=vec4(position,1.0);
+    vertexShader: `in vec3 color; in vec4 uvl; out vec3 vC; out vec2 vUv; out vec3 vW; ${dobla ? DOBLA : ''}
+      void main(){ vC=color; vUv=uvl.xy; vec4 w=${dobla ? 'dobla(position)' : 'vec4(position,1.0)'};
       #ifdef USE_INSTANCING
       w=instanceMatrix*w;
       #endif
-      w=modelMatrix*w; vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
+      ${dobla ? '' : 'w=modelMatrix*w;'} vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: `in vec3 vC; in vec2 vUv; in vec3 vW; out vec4 o; uniform sampler2D uTex; uniform vec3 uFog;
       void main(){ float a = texture(uTex, vUv).a; float l = distance(vW, cameraPosition);
         o = vec4(vC * a * (1.0 - smoothstep(uFog.x, uFog.y, l) * uFog.z) * smoothstep(1.0, 6.0, l), 1.0); }`,

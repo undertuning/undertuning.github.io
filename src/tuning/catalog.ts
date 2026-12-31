@@ -5,7 +5,7 @@ export const SLOTS = [
   'llantas', 'focosDelanteros', 'focosTraseros', 'tinteFocos', 'tinteTraseros', 'vidrios', 'escape', 'neon', 'matricula',
 ] as const;
 export type Slot = (typeof SLOTS)[number];
-export const CATEGORIAS = ['Pintura', 'Vinilos', 'Rines', 'Llantas', 'Defensas', 'Spoilers', 'Cofres', 'Fibra de carbono', 'Vidrios', 'Focos', 'Neón', 'Matrícula'] as const;
+export const CATEGORIAS = ['Coche', 'Pintura', 'Vinilos', 'Rines', 'Llantas', 'Defensas', 'Spoilers', 'Cofres', 'Fibra de carbono', 'Vidrios', 'Focos', 'Neón', 'Matrícula'] as const;
 export type Origen = 'gratis' | 'racha' | 'pack';
 
 export interface Pieza {
@@ -13,6 +13,10 @@ export interface Pieza {
   rareza: 'comun' | 'raro' | 'epico'; origen: Origen; dias?: number; pack?: string;
   /** Apariencia, según el slot. Nada de esto lo lee la física. */
   forma?: string; color?: string; color2?: string; acabado?: string; patron?: number; opacidad?: number;
+  /** Coche con modelo propio en public/autos/. */
+  modelo?: string;
+  /** Conserva el aspecto original del modelo; solo aplica a coches con modelo propio. */
+  fabrica?: boolean;
   /** Archivo GLB en public/models/ que sustituye la forma procedural. */
   glb?: string;
 }
@@ -26,3 +30,6 @@ export const piezasDe = (slot: Slot) => PIEZAS.filter((p) => p.slot === slot);
 
 /** Slots con forma 3D: los que se pueden sustituir por un GLB. */
 export const SLOTS_3D: Slot[] = ['carroceria', 'defensaDelantera', 'defensaTrasera', 'faldones', 'cofre', 'spoiler', 'espejos', 'rines', 'llantas', 'focosDelanteros', 'focosTraseros', 'escape'];
+
+/** Slots que ya vienen integrados en un coche con modelo propio y no se cambian. */
+export const SLOTS_FIJOS: Slot[] = ['defensaDelantera', 'defensaTrasera', 'faldones', 'cofre', 'spoiler', 'espejos', 'focosDelanteros', 'focosTraseros', 'escape'];

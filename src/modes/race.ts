@@ -32,13 +32,15 @@ export class Carrera {
   prev: { x: number; y: number; z: number; yaw: number }[] = []; get alfa() { return this.acc / PASO; }
   update(dt: number, inp: CarInput): number { this.acc = Math.min(this.acc + dt, 0.12); let n = 0; while (this.acc >= PASO) { this.acc -= PASO; this.step(PASO, inp); n++; } return n; }
 
+  private sims: CarSim[] = []; private orden: Corredor[] = [];
   step(dt: number, inp: CarInput) {
+    if (this.sims.length !== this.corredores.length) { this.sims = this.corredores.map((c) => c.sim); this.orden = [...this.corredores]; }
     this.corredores.forEach((c, i) => { const p = (this.prev[i] ??= { x: 0, y: 0, z: 0, yaw: 0 }); p.x = c.sim.x; p.y = c.sim.y; p.z = c.sim.z; p.yaw = c.sim.yaw; }); this.t += dt; const tr = this.cfg.track;
     if (this.estado === 'cuenta') {
       const n = Math.ceil(-this.t); if (n < this.nCuenta) { this.nCuenta = n; this.avisos.push({ t: 'cuenta', n }); }
       if (this.t >= 0) { this.estado = 'corriendo'; this.t = 0; }
     }
-    const corre = this.estado !== 'cuenta', quieto = INPUT0(), sims = this.corredores.map((c) => c.sim);
+    const corre = this.estado !== 'cuenta', quieto = INPUT0(), sims = this.sims;
     this.trafico.step(dt);
     for (const c of this.corredores) {
       let i = c.bot ? c.bot.step(dt, c.avance, this.trafico, sims, c.avance - this.yo.avance) : inp;
@@ -48,7 +50,7 @@ export class Carrera {
     }
     for (let a = 0; a < sims.length; a++) for (let b = a + 1; b < sims.length; b++) { const d = (sims[a].x - sims[b].x) ** 2 + (sims[a].z - sims[b].z) ** 2; if (d < 30) chocaCoches(sims[a], sims[b]); }
     for (const c of this.corredores) this.progreso(c, dt);
-    const o = [...this.corredores].sort((a, b) => (a.fin ?? 1e9) - (b.fin ?? 1e9) || b.avance - a.avance); o.forEach((c, i) => (c.pos = i + 1));
+    const o = this.orden.sort((a, b) => (a.fin ?? 1e9) - (b.fin ?? 1e9) || b.avance - a.avance); o.forEach((c, i) => (c.pos = i + 1));
     if (corre && this.yo.fin === null) { this.rebasesCercanos(dt); const s = this.yo.sim; this.grab.graba(this.t, s.x, s.y, s.z, s.yaw); }
     for (const e of this.yo.sim.ev) if (e.t === 'golpe' && e.f > 3) this.golpes++;
   }

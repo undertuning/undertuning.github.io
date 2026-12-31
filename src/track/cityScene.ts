@@ -1,4 +1,4 @@
-import { BufferAttribute, Color, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Object3D, ShaderMaterial, Vector3 } from 'three';
+import { BufferAttribute, Color, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, Scene, ShaderMaterial, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three';
 import { L, MeshBuilder, RGB, V3, hex, mul } from '../game/meshbuilder';
 import { env, groundMaterial, haloMaterial, worldMaterial } from '../game/materials';
 import { mulberry32, range } from '../game/rng';
@@ -18,9 +18,12 @@ const ambY = (nx: number, ny: number, nz: number, _y: number, o: RGB) => ambient
 /** Ya en la GPU, la copia en memoria sobra: en teléfonos ahorra decenas de MB. */
 function libera(this: BufferAttribute) { this.array = new Float32Array(0) as never; }
 interface Celda { fac: MeshBuilder; prop: MeshBuilder; piso: MeshBuilder; halo: MeshBuilder; cono: MeshBuilder }
+/** Lo que no se mueve no necesita recalcular su posición en cada cuadro. */
+export const congela = (o: Object3D) => { o.updateMatrixWorld(true); o.updateMatrixWorld = () => {}; };
+
 export class CityScene implements Escena3D {
   group = new Group(); luces = new Luces(ambY); private cielo = new Cielo('noche', new Vector3(0, 0, 1)); private celdas: { g: Group; x: number; z: number; e: Mesh | null }[] = []; private mats: ShaderMaterial[] = [];
-  private basura: { m: InstancedMesh; idx: number[]; tipo: string }[] = []; private tBas = 0; private o = new Object3D(); vista = 185;
+  private basura: { m: InstancedMesh; idx: number[]; tipo: string }[] = []; private bM: Float32Array = new Float32Array(0); private bC: Float32Array = new Float32Array(0); private trozoMat = new MeshBasicMaterial({ vertexColors: true, color: 0xb9a8c0 }); private tBas = 0; private o = new Object3D(); vista = 185;
   constructor(private tr: CityTrack | null, private espejo = true) {
     this.niebla(); this.group.add(this.cielo);
   }
@@ -90,7 +93,7 @@ export class CityScene implements Escena3D {
       const f = add(c.fac, mw); let e: Mesh | null = null; if (f && this.espejo) { e = new Mesh(f.geometry, me); e.matrixAutoUpdate = false; e.renderOrder = -2; g.add(e); } add(c.prop, mw); add(c.piso, mg, -1); add(c.halo, mh, 5); add(c.cono, mc, 5);
       this.group.add(g); this.celdas.push({ g, x: (i + 0.5) * C, z: (j + 0.5) * C, e }); if (++k % 6 === 0) yield 0.66 + (0.32 * k) / M.size;
     }
-    this.haceBasura(); yield 1;
+    this.haceBasura(); for (const c of this.celdas) congela(c.g); congela(tm); yield 1;
   }
   private poste(c: Celda, x: number, z: number, yaw: number) {
     const y = relieve(x, z), s = Math.abs(Math.sin(yaw)) > 0.5, b = c.prop, K = hex(0x5c5468); let dx = 0, dz = 0; for (const [a, d] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (esAsfalto(x + a * 2.4, z + d * 2.4)) { dx = a; dz = d; } void s;
@@ -98,7 +101,17 @@ export class CityScene implements Escena3D {
     const lx = x + dx * 2.4, lz = z + dz * 2.4, ly = y + 7.12; b.box(lx, ly, lz, dx ? 0.95 : 0.42, 0.17, dz ? 0.95 : 0.42, K); b.box(lx, ly - 0.1, lz, dx ? 0.78 : 0.32, 0.06, dz ? 0.78 : 0.32, [1, 0.93, 0.68], L.EMIS); const W: RGB = [0.62, 0.45, 0.24]; halo(c.halo, lx, ly - 0.15, lz, 1.3, W); c.halo.quad([lx, ly - 1.4, lz + 1.3], [lx, ly - 1.4, lz - 1.3], [lx, ly + 1.1, lz - 1.3], [lx, ly + 1.1, lz + 1.3], W, L.EMIS);
     for (const [a, d] of [[1, 0], [0, 1]]) c.cono.quad([lx - a * 2.6, ly - 6.9, lz - d * 2.6], [lx + a * 2.6, ly - 6.9, lz + d * 2.6], [lx + a * 2.6, ly, lz + d * 2.6], [lx - a * 2.6, ly, lz - d * 2.6], [0.15, 0.1, 0.055], L.EMIS); this.luces.pon(lx, ly - 0.9, lz, [1, 0.74, 0.46], 1.25, 14);
   }
+  /** Sube toda la ciudad a la tarjeta gráfica durante la carga; si no, cada cuadra nueva daría un tirón. */
+  *precalienta(r: WebGLRenderer): Generator<number> {
+    const t = new WebGLRenderTarget(4, 4), cam = new PerspectiveCamera(60, 1, 0.1, 50), s = new Scene(); let n = 0;
+    for (const c of this.celdas) { const p = c.g.parent; c.g.visible = true; c.g.traverse((o) => { o.frustumCulled = false; }); s.add(c.g); r.setRenderTarget(t); r.render(s, cam); r.setRenderTarget(null); c.g.traverse((o) => { o.frustumCulled = true; }); p?.add(c.g); if (++n % 6 === 0) yield n / this.celdas.length; }
+    t.dispose();
+  }
+  /** Una pieza invisible con el material de los trozos, para que su shader se compile en la carga. */
+  muestraTrozo() { const m = new Mesh(this.basura[0].m.geometry, this.trozoMat); m.position.y = -60; return m; }
   private haceBasura() {
+    this.bM = new Float32Array(BASURA.length * 16); this.bC = new Float32Array(BASURA.length * 3);
+    BASURA.forEach((t, i) => { const gy = relieve(t.x, t.z) + (esAsfalto(t.x, t.z) ? 0 : 0.15); this.o.position.set(t.x, gy, t.z); this.o.rotation.set(0, t.yaw, 0); this.o.scale.setScalar(0.85 + t.v * 0.35); this.o.updateMatrix(); this.o.matrix.toArray(this.bM, i * 16); this.luces.hornea(t.x, gy + 0.4, t.z, 0, 1, 0, this.q); this.col.setRGB(Math.min(1.4, this.q[0] * 1.25), Math.min(1.4, this.q[1] * 1.25), Math.min(1.4, this.q[2] * 1.25)).convertSRGBToLinear().toArray(this.bC, i * 3); });
     const m = new MeshBasicMaterial({ vertexColors: true });
     for (const t of Object.keys(BASURAS)) {
       const idx = BASURA.map((b, i) => (b.tipo === t ? i : -1)).filter((i) => i >= 0), b = new MeshBuilder(); BASURAS[t](b); b.bake((_x, _y, _z, a, q, c, o) => { const u = 0.62 + 0.3 * q + 0.16 * a + 0.1 * c; o[0] = o[1] = o[2] = u; }); const g = b.geometry(), K = g.getAttribute('color'), cc = new Float32Array(K.count * 3); for (let i = 0; i < K.count; i++) new Color(K.getX(i), K.getY(i), K.getZ(i)).convertSRGBToLinear().toArray(cc, i * 3); g.setAttribute('color', new BufferAttribute(cc, 3));
@@ -107,13 +120,13 @@ export class CityScene implements Escena3D {
   }
   private col = new Color(); private q: RGB = [0, 0, 0];
   update(x: number, y: number, z: number, _s: number, force = false) {
-    this.cielo.position.set(x, y * 0, z); const V = this.vista; for (const c of this.celdas) { const d = Math.hypot(c.x - x, c.z - z); c.g.visible = d < V + 45; if (c.e) c.e.visible = this.espejoOn && d < 125; }
-    this.tBas -= 1; if (this.tBas <= 0 || force) { this.tBas = 12; for (const b of this.basura) { let n = 0; for (const i of b.idx) { const t = BASURA[i]; if (this.tr?.tirada.has(i) || (t.x - x) ** 2 + (t.z - z) ** 2 > 8100) continue; const gy = relieve(t.x, t.z) + (esAsfalto(t.x, t.z) ? 0 : 0.15); this.o.position.set(t.x, gy, t.z); this.o.rotation.set(0, t.yaw, 0); this.o.scale.setScalar(0.85 + t.v * 0.35); this.o.updateMatrix(); b.m.setMatrixAt(n, this.o.matrix); this.luces.hornea(t.x, gy + 0.4, t.z, 0, 1, 0, this.q); b.m.setColorAt(n, this.col.setRGB(Math.min(1.4, this.q[0] * 1.25), Math.min(1.4, this.q[1] * 1.25), Math.min(1.4, this.q[2] * 1.25)).convertSRGBToLinear()); n++; } b.m.count = n; b.m.instanceMatrix.needsUpdate = true; if (b.m.instanceColor) b.m.instanceColor.needsUpdate = true; } }
+    this.cielo.position.set(x, y * 0, z); const V = this.vista; for (const c of this.celdas) { const d = Math.hypot(c.x - x, c.z - z); c.g.visible = d < V + 45; if (c.e) c.e.visible = this.espejoOn && d < this.radioEspejo; }
+    this.tBas -= 1; if (this.tBas <= 0 || force) { this.tBas = 12; for (const b of this.basura) { let n = 0; for (const i of b.idx) { const t = BASURA[i]; if (this.tr?.tirada.has(i) || (t.x - x) ** 2 + (t.z - z) ** 2 > 8100) continue; b.m.instanceMatrix.array.set(this.bM.subarray(i * 16, i * 16 + 16), n * 16); b.m.instanceColor!.array.set(this.bC.subarray(i * 3, i * 3 + 3), n * 3); n++; } b.m.count = n; b.m.instanceMatrix.needsUpdate = true; if (b.m.instanceColor) b.m.instanceColor.needsUpdate = true; } }
   }
   /** Refrescar ya la basura (tras un golpe). */
   refresca() { this.tBas = 0; }
   /** Pieza suelta para lanzarla por el aire. */
-  trozo(i: number): Mesh | null { const t = BASURA[i], b = this.basura.find((q) => q.tipo === t.tipo); if (!b) return null; const m = new Mesh(b.m.geometry, new MeshBasicMaterial({ vertexColors: true, color: 0xb9a8c0 })); m.position.set(t.x, relieve(t.x, t.z) + 0.3, t.z); m.rotation.y = t.yaw; return m; }
-  espejoOn = true;
+  trozo(i: number): Mesh | null { const t = BASURA[i], b = this.basura.find((q) => q.tipo === t.tipo); if (!b) return null; const m = new Mesh(b.m.geometry, this.trozoMat); m.position.set(t.x, relieve(t.x, t.z) + 0.3, t.z); m.rotation.y = t.yaw; return m; }
+  espejoOn = true; radioEspejo = 125;
   dispose() { this.mats.forEach((m) => m.dispose()); this.group.traverse((o) => { const m = o as Mesh; if (m.geometry) m.geometry.dispose(); }); this.celdas = []; this.basura = []; }
 }

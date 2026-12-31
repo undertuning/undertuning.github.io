@@ -7,9 +7,18 @@
     { "id": "pack_aero", "nombre": "Aero Callejero", "precioMXN": 49, "descripcion": "Defensas drift y alerón GT. Se ve más, corre igual." }
   ],
   "piezas": [
-    { "id": "body_kitsune", "nombre": "Kitsune S", "slot": "carroceria", "categoria": "Defensas", "forma": "kitsune", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
-    { "id": "body_torii", "nombre": "Torii R", "slot": "carroceria", "categoria": "Defensas", "forma": "torii", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "auto_ronin_s", "nombre": "Ronin S", "slot": "carroceria", "categoria": "Coche", "forma": "kitsune", "modelo": "ronin_s", "precioMXN": 0, "rareza": "raro", "origen": "gratis" },
+    { "id": "auto_sakura_r", "nombre": "Sakura R", "slot": "carroceria", "categoria": "Coche", "forma": "kitsune", "modelo": "sakura_r", "precioMXN": 0, "rareza": "raro", "origen": "gratis" },
+    { "id": "auto_kuro_gt", "nombre": "Kuro GT", "slot": "carroceria", "categoria": "Coche", "forma": "kitsune", "modelo": "kuro_gt", "precioMXN": 0, "rareza": "raro", "origen": "gratis" },
+    { "id": "auto_kaiju_gt", "nombre": "Kaiju GT", "slot": "carroceria", "categoria": "Coche", "forma": "kitsune", "modelo": "kaiju_gt", "precioMXN": 0, "rareza": "raro", "origen": "gratis" },
+    { "id": "auto_kitsune_h", "nombre": "Kitsune H", "slot": "carroceria", "categoria": "Coche", "forma": "kitsune", "modelo": "kitsune_h", "precioMXN": 0, "rareza": "raro", "origen": "gratis" },
+    { "id": "auto_shogun_evo", "nombre": "Shogun Evo", "slot": "carroceria", "categoria": "Coche", "forma": "kitsune", "modelo": "shogun_evo", "precioMXN": 0, "rareza": "raro", "origen": "gratis" },
+    { "id": "auto_bufalo_69", "nombre": "Búfalo 69", "slot": "carroceria", "categoria": "Coche", "forma": "kitsune", "modelo": "bufalo_69", "precioMXN": 0, "rareza": "raro", "origen": "gratis" },
+    { "id": "auto_cometa_67", "nombre": "Cometa 67", "slot": "carroceria", "categoria": "Coche", "forma": "kitsune", "modelo": "cometa_67", "precioMXN": 0, "rareza": "raro", "origen": "gratis" },
+    { "id": "body_kitsune", "nombre": "Kitsune S", "slot": "carroceria", "categoria": "Coche", "forma": "kitsune", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "body_torii", "nombre": "Torii R", "slot": "carroceria", "categoria": "Coche", "forma": "torii", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
 
+    { "id": "paint_fabrica", "nombre": "Color Original", "slot": "pintura", "categoria": "Pintura", "color": "#c8ccd0", "acabado": "brillante", "fabrica": true, "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
     { "id": "paint_rojo", "nombre": "Rojo Semáforo", "slot": "pintura", "categoria": "Pintura", "color": "#d3141f", "acabado": "brillante", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
     { "id": "paint_cian", "nombre": "Cian Malecón", "slot": "pintura", "categoria": "Pintura", "color": "#1f9fdc", "acabado": "brillante", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
     { "id": "paint_amarillo", "nombre": "Amarillo Taxi", "slot": "pintura", "categoria": "Pintura", "color": "#f0b90c", "acabado": "brillante", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
@@ -29,6 +38,7 @@
     { "id": "vinil_facetas", "nombre": "Facetas", "slot": "vinil", "categoria": "Vinilos", "patron": 4, "precioMXN": 0, "rareza": "raro", "origen": "racha", "dias": 3 },
     { "id": "vinil_rayo", "nombre": "Rayo", "slot": "vinil", "categoria": "Vinilos", "patron": 5, "precioMXN": 0, "rareza": "raro", "origen": "racha", "dias": 5 },
 
+    { "id": "rin_fabrica", "nombre": "Originales", "slot": "rines", "categoria": "Rines", "forma": "fabrica", "fabrica": true, "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
     { "id": "rin_seis", "nombre": "Seis Puntas", "slot": "rines", "categoria": "Rines", "forma": "seis", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
     { "id": "rin_cinco", "nombre": "Cinco Dobles", "slot": "rines", "categoria": "Rines", "forma": "cinco", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
     { "id": "rin_malla", "nombre": "Malla Diez", "slot": "rines", "categoria": "Rines", "forma": "malla", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },

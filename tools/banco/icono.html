@@ -1,4 +1,4 @@
-<!doctype html><meta charset="utf-8"><style>body{margin:0}canvas{display:block}</style><script type="module">
+<!doctype html><meta charset="utf-8"><base href="/"><style>body{margin:0}canvas{display:block}</style><script type="module">
 import * as T from 'three'; import { CarModel } from '/src/car/carModel.ts'; import { setupAleatorio } from '/src/tuning/setup.ts'; import { entorno, LucesCoche } from '/src/game/envmap.ts'; import { Cielo } from '/src/track/sky.ts';
 const m=+(new URLSearchParams(location.search).get('m')||0); const r=new T.WebGLRenderer({antialias:true}); r.setPixelRatio(1); r.setSize(innerWidth,innerHeight); document.body.append(r.domElement); const s=new T.Scene();
 const c=new Cielo('atardecer',new T.Vector3(0,.08,-1)); c.sol.position.y=190; c.sol.scale.setScalar(1.35); s.add(c); s.environment=entorno(r,'atardecer'); s.add(new LucesCoche('atardecer'));

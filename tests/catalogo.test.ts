@@ -13,7 +13,7 @@ describe('catálogo de tuning', () => {
     }
   });
   it('ninguna pieza declara un campo que afecte el manejo o la resistencia', () => {
-    const ok = new Set(['id', 'nombre', 'slot', 'categoria', 'precioMXN', 'rareza', 'origen', 'dias', 'pack', 'forma', 'color', 'color2', 'acabado', 'patron', 'opacidad', 'glb']); for (const p of PIEZAS) for (const k of Object.keys(p)) expect(ok.has(k), `${p.id}.${k}`).toBe(true);
+    const ok = new Set(['id', 'nombre', 'slot', 'categoria', 'precioMXN', 'rareza', 'origen', 'dias', 'pack', 'forma', 'color', 'color2', 'acabado', 'patron', 'opacidad', 'glb', 'modelo', 'fabrica']); for (const p of PIEZAS) for (const k of Object.keys(p)) expect(ok.has(k), `${p.id}.${k}`).toBe(true);
   });
   it('cumple el mínimo jugable y cada slot tiene pieza gratis', () => {
     const n = (s: string) => piezasDe(s as never).length; expect(n('pintura')).toBeGreaterThanOrEqual(8); expect(n('rines')).toBeGreaterThanOrEqual(4); expect(n('colorRines')).toBeGreaterThanOrEqual(4); for (const s of ['defensaDelantera', 'defensaTrasera', 'cofre']) expect(n(s)).toBeGreaterThanOrEqual(3); expect(piezasDe('spoiler').filter((p) => p.forma !== 'ninguno').length).toBeGreaterThanOrEqual(3); expect(n('vidrios')).toBe(4); for (const s of SLOTS) expect(piezasDe(s).some((p) => p.origen === 'gratis'), s).toBe(true);

@@ -1,19 +1,21 @@
 import {
-  BufferAttribute, BufferGeometry, CanvasTexture, Color, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D,
-  PlaneGeometry, SRGBColorSpace, Vector3,
+  BufferAttribute, BufferGeometry, CanvasTexture, Color, DynamicDrawUsage, Euler, Group, InstancedMesh, Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D,
+  PlaneGeometry, Quaternion, SRGBColorSpace, Vector3, Vector4,
 } from 'three';
 import { MeshBuilder, L } from '../game/meshbuilder';
 import { glowMaterial, haloMaterial } from '../game/materials';
 import { hash3 } from '../game/rng';
-import { Setup, piezaDe } from '../tuning/setup';
+import { Setup, modeloDe, piezaDe } from '../tuning/setup';
 import type { Slot } from '../tuning/catalog';
 import { BODIES, TRACK_X, WHEEL_Y, WHEEL_Z } from './bodySpec';
 import { BodyGrid, buildShell, buildWheel, mkOut, SHAPES, Sym } from './shapes';
-import { carMaterial, CarUniforms } from './carMaterial';
+import { carMaterial, CarUniforms, ModeloUniforms } from './carMaterial';
+import { geoCuerpo, modelo, Modelo } from './modelos';
 import type { Damage, Dent, Desprendible } from './damage';
 import { clonaGLB, tieneGLB } from './glb';
 
 const ACABADO: Record<string, [number, number, number]> = { brillante: [0.25, 0.3, 0], metalizado: [0.62, 0.34, 0], mate: [0.1, 0.78, 0], perla: [0.45, 0.28, 0.85] };
+const E = new Euler(), Q = new Quaternion(), V = new Vector3(), M0 = new Matrix4(), M1 = new Matrix4(), M2 = new Matrix4();
 const wheelGeo = new Map<string, BufferGeometry>();
 
 /** Anclas por slot. Un GLB se cuelga aquí con su propio origen en (0,0,0) del ancla. */
@@ -42,23 +44,25 @@ function placaTexture(txt: string, bg: string, fg: string): CanvasTexture {
 export class CarModel {
   root = new Group();
   body = new Group(); // se inclina con la suspensión
-  wheels: Group[] = [];
   anclas: Partial<Record<Slot, Object3D>> = {};
-  private spin: Mesh[] = [];
+  /** Las 4 ruedas en un solo dibujo; cada una con su giro y su dirección. */
+  private ruedas!: InstancedMesh; private rx = [TRACK_X, TRACK_X]; private rz: number[] = WHEEL_Z; private ry = WHEEL_Y; private rs = [1, 1]; private cuerpo: Mesh | null = null; private mod: Modelo | undefined; private nivel = -1;
   private def: Deformable[] = [];
   private lights!: Mesh; private lightCol!: Float32Array;
   private halos!: Mesh; private glow!: Mesh; private beam!: Mesh; private shadow!: Mesh;
-  private u: CarUniforms; private mat: MeshStandardMaterial; private glassMat: MeshStandardMaterial;
+  private u: CarUniforms; private mu: ModeloUniforms; private mat: Material; private matM: Material; private glassMat: MeshStandardMaterial;
   private aplicados = 0; private lastVersion = -1; private ultDano: Damage | null = null; private rot = 0; private pieces: Partial<Record<Desprendible, Object3D>> = {};
   private own: { dispose(): void }[] = [];
   noche = 1;
 
-  constructor(public setup: Setup) {
+  /** ligero: material barato, para rivales y teléfonos modestos. */
+  constructor(public setup: Setup, private ligero = false) {
     this.u = {
       uPaint: { value: new Color() }, uVinylCol: { value: new Color() }, uRim: { value: new Color() }, uFlip: { value: new Color() },
       uVinyl: { value: 0 }, uPaintKind: { value: new Vector3(0.3, 0.3, 0) },
     };
-    this.mat = carMaterial(this.u);
+    this.mu = { uMapa: { value: null }, uMasc: { value: null }, uFabrica: { value: 1 }, uLumRef: { value: 0.5 }, uVidrio: { value: new Vector4(0, 0, 0, 0.5) }, uFoco: { value: new Vector4(1, 1, 1, 1) }, uLuzD: { value: new Color() }, uLuzT: { value: new Color() }, uFreno: { value: 1 } };
+    this.mat = carMaterial(this.u, ligero); this.matM = carMaterial(this.u, ligero, this.mu);
     this.glassMat = new MeshStandardMaterial({ color: 0x101018, transparent: true, opacity: 0.85, roughness: 0.08, metalness: 0.2, flatShading: true, envMapIntensity: 1.5 });
     this.root.add(this.body); this.build();
   }
@@ -75,16 +79,20 @@ export class CarModel {
     this.u.uPaint.value.set(p.color!); this.u.uFlip.value.set(p.color2 ?? p.color!); this.u.uPaintKind.value.set(...k);
     this.u.uVinyl.value = piezaDe(s, 'vinil').patron ?? 0; this.u.uVinylCol.value.set(s.vinilColor); this.u.uRim.value.set(piezaDe(s, 'colorRines').color!);
     const v = piezaDe(s, 'vidrios'); this.glassMat.color.set(v.color!); this.glassMat.opacity = v.opacidad ?? 0.8;
+    if (this.mod) { const o = v.opacidad ?? 0.8, c = new Color(v.color!), f = new Color(this.mod.f.pintura); this.mu.uFabrica.value = p.fabrica ? 1 : 0; this.mu.uLumRef.value = f.r * 0.3 + f.g * 0.59 + f.b * 0.11; this.mu.uVidrio.value.set(c.r, c.g, c.b, 0.25 + o * 0.7); if (p.fabrica) { this.u.uPaint.value.copy(f); this.u.uFlip.value.copy(f); } }
   }
 
   private build() {
-    const s = this.setup, G = new BodyGrid(BODIES[piezaDe(s, 'carroceria').forma!] ?? BODIES.kitsune);
+    const s = this.setup, G = new BodyGrid(BODIES[piezaDe(s, 'carroceria').forma!] ?? BODIES.kitsune), mod = (this.mod = modelo(modeloDe(s))), F = mod?.f;
     for (const [k, p] of Object.entries(ANCLAS)) { const a = new Group(); a.name = `ancla_${k}`; a.position.set(...p); this.body.add(a); this.anclas[k as Slot] = a; }
     const main = mkOut();
     const usa = (slot: Slot) => {
       const id = s.piezas[slot]; if (!tieneGLB(id)) return false;
       const g = clonaGLB(id, slot, piezaDe(s, 'pintura').color!); if (g) this.anclas[slot]!.add(g); return !!g;
     };
+    if (mod) {
+      this.mu.uMapa.value = mod.color; this.mu.uMasc.value = mod.masc; this.cuerpo = new Mesh(geoCuerpo(mod), this.matM); this.cuerpo.name = 'carroceria'; this.body.add(this.cuerpo); this.track(this.cuerpo); this.nivel = -1; this.detalle(0);
+    } else {
     if (!usa('carroceria')) buildShell(G, main);
     for (const slot of ['faldones', 'espejos', 'escape', 'focosDelanteros', 'focosTraseros', 'cofre'] as Slot[]) {
       if (!usa(slot)) SHAPES[slot][piezaDe(s, slot).forma!]?.(G, main);
@@ -98,10 +106,12 @@ export class CarModel {
       const o = mkOut(); SHAPES[slot][piezaDe(s, slot).forma!]?.(G, o); if (o.solid.tris) this.pieces[slot] = addSolid(o.solid, slot);
     }
     const glass = new Mesh(geo(main.glass, true), this.glassMat); glass.name = 'vidrios'; glass.renderOrder = 3; this.body.add(glass); this.track(glass);
+    }
 
     // focos: color propio × tinte; se apagan por esquina al romperse
     const tf = new Color(piezaDe(s, 'tinteFocos').color!).convertLinearToSRGB(), tr = new Color(piezaDe(s, 'tinteTraseros').color!).convertLinearToSRGB();
-    const lb = main.lights;
+    const lb = main.lights; this.mu.uLuzD.value.set(piezaDe(s, 'tinteFocos').color!); this.mu.uLuzT.value.setRGB(0.9, 0.05, 0.03).multiply(new Color(piezaDe(s, 'tinteTraseros').color!));
+    if (F) for (const [i, z] of F.ejes.entries()) lb.box(0, F.radio * 1.42, z, (F.via[i] - F.ancho * 0.45) * 2, F.radio * 1.05, F.radio * 2.0, [0.03, 0.03, 0.035], L.EMIS); // fondo del paso de rueda
     for (let i = 0; i < lb.p.length; i += 3) { const c = lb.p.a[i + 2] > 0 ? tf : tr; lb.c.a[i] *= c.r; lb.c.a[i + 1] *= c.g; lb.c.a[i + 2] *= c.b; }
     // neón inferior: tubos a los lados y atrás
     const nc = new Color(piezaDe(s, 'neon').color!).convertLinearToSRGB(), on = nc.r + nc.g + nc.b > 0.05;
@@ -118,27 +128,25 @@ export class CarModel {
 
     // halos de foco: dos adelante, dos atrás
     const hb = new MeshBuilder(), hq = (x: number, y: number, z: number, r: number, c: Color, k: number, f: number) => hb.quad([x - r * f, y - r, z], [x + r * f, y - r, z], [x + r * f, y + r, z], [x - r * f, y + r, z], [c.r * k, c.g * k, c.b * k], L.EMIS);
-    const fz = G.p(3, 3)[2] + 0.12, bz = G.p(G.last - 2.2, 3)[2] - 0.08, red = new Color(1 * tr.r, 0.12 * tr.g, 0.08 * tr.b);
-    for (const x of [0.62, -0.62]) hq(x, 0.6, fz, 0.3, tf, 0.5, 1);
-    for (const x of [0.6, -0.6]) hq(x, 0.75, bz, 0.3, red, 0.4, -1);
+    const fz = F ? F.zf - 0.03 : G.p(3, 3)[2] + 0.12, bz = F ? F.zt - 0.04 : G.p(G.last - 2.2, 3)[2] - 0.08, hd = F?.del ?? [0.62, 0.6], ht = F?.tra ?? [0.6, 0.75], red = new Color(1 * tr.r, 0.12 * tr.g, 0.08 * tr.b);
+    for (const x of [hd[0], -hd[0]]) hq(x, hd[1], fz, 0.3, tf, 0.5, 1);
+    for (const x of [ht[0], -ht[0]]) hq(x, ht[1], bz, 0.3, red, 0.4, -1);
     const hm = haloMaterial(); hm.side = 0; this.halos = new Mesh(hb.geometry(), hm); this.halos.renderOrder = 6; this.body.add(this.halos); this.own.push(hm);
 
     // placas
     const pl = piezaDe(s, 'matricula'), pt = placaTexture(s.placa, pl.color!, pl.color2!), pm = new MeshStandardMaterial({ map: pt, roughness: 0.6 }); this.own.push(pt, pm);
     const p1 = new Mesh(new PlaneGeometry(0.42, 0.2), pm), p2 = new Mesh(new PlaneGeometry(0.36, 0.17), pm);
     p1.position.set(0, 0.6, G.g[G.last][2][2] - 0.02); p1.rotation.y = Math.PI; p2.position.set(0, 0.42, G.g[0][2][2] + 0.05);
-    this.pieces.defensaTrasera?.add(p1); this.pieces.defensaDelantera?.add(p2);
+    if (F) { p1.position.set(0, F.placa[0], F.placa[1] - 0.012); p1.scale.setScalar(0.92); this.body.add(p1); } else { this.pieces.defensaTrasera?.add(p1); this.pieces.defensaDelantera?.add(p2); }
 
-    // ruedas independientes: delanteras izq/der, traseras izq/der
-    const key = `${piezaDe(s, 'rines').forma}|${piezaDe(s, 'llantas').forma}`; let wg = wheelGeo.get(key);
-    if (!wg) { wg = geo(buildWheel(...(key.split('|') as [string, string])), true); wheelGeo.set(key, wg); }
-    const glbRin = tieneGLB(s.piezas.rines);
-    for (let i = 0; i < 4; i++) {
-      const w = new Group(), x = i % 2 === 0 ? TRACK_X : -TRACK_X; w.position.set(x, WHEEL_Y, WHEEL_Z[i < 2 ? 0 : 1]); w.name = `ancla_rin_${i}`;
-      const m = new Mesh(wg, this.mat); if (glbRin) { m.visible = false; }
-      const inner = new Group(); inner.rotation.y = i % 2 ? Math.PI : 0; inner.add(m); if (glbRin) { const g = clonaGLB(s.piezas.rines, 'rines', '#fff')!; m.visible = true; m.geometry = new BufferGeometry(); m.add(g); }
-      w.add(inner); this.root.add(w); this.wheels.push(w); this.spin.push(m);
+    // ruedas: delantera izq/der, trasera izq/der
+    const fab = !!mod && !!piezaDe(s, 'rines').fabrica; let wm = this.mat, wg: BufferGeometry;
+    if (fab) { wg = mod.rueda[this.ligero ? 1 : 0]; wm = this.matM; } else {
+      const forma = piezaDe(s, 'rines').forma!, key = `${forma === 'fabrica' ? 'seis' : forma}|${piezaDe(s, 'llantas').forma}`; wg = wheelGeo.get(key)!; if (!wg) { wg = geo(buildWheel(...(key.split('|') as [string, string])), true); wheelGeo.set(key, wg); }
+      if (tieneGLB(s.piezas.rines)) clonaGLB(s.piezas.rines, 'rines', '#fff')!.traverse((o) => { const m = o as Mesh; if (m.isMesh) { wg = m.geometry; wm = m.material as Material; } });
     }
+    this.rx = F?.via ?? [TRACK_X, TRACK_X]; this.rz = F?.ejes ?? WHEEL_Z; this.ry = F?.radio ?? WHEEL_Y; this.rs = fab ? [1, 1] : [Math.min(1.12, (F?.ancho ?? 0.25) / 0.25), this.ry / WHEEL_Y];
+    this.ruedas = new InstancedMesh(wg, wm, 4); this.ruedas.name = 'ruedas'; this.ruedas.instanceMatrix.setUsage(DynamicDrawUsage); this.ruedas.frustumCulled = false; this.root.add(this.ruedas);
 
     // calcomanías de suelo: sombra, neón y faros
     const flat = (tex: string, w: number, l: number, y: number, ro: number) => {
@@ -148,8 +156,11 @@ export class CarModel {
     this.shadow = flat('shadow', 2.9, 6.2, 0.03, 1); const sm = this.shadow.material as MeshBasicMaterial; sm.blending = 1; sm.color.set(0x120a18); sm.opacity = 0.66;
     this.glow = flat('under', 4.2, 7.4, 0.045, 2); (this.glow.material as MeshBasicMaterial).color.copy(new Color(piezaDe(s, 'neon').color!)); this.glow.visible = on; (this.glow.material as MeshBasicMaterial).opacity = 0.95;
     this.beam = flat('beam', 9, 17, 0.05, 2); this.beam.rotation.y = Math.PI; this.beam.position.z = 10.6; (this.beam.material as MeshBasicMaterial).color.set(piezaDe(s, 'tinteFocos').color!); (this.beam.material as MeshBasicMaterial).opacity = 0.4;
-    this.colors(); this.setNoche(this.noche);
+    this.colors(); this.setNoche(this.noche); this.update(0, 0, 0, [false, false, false, false], 0, 0);
   }
+
+  /** Nivel de detalle del cuerpo (0 = completo). Solo cambia qué índices se dibujan: no sube nada a la GPU. */
+  detalle(n: number) { if (!this.mod || !this.cuerpo || n === this.nivel) return; this.nivel = n; this.cuerpo.geometry.setDrawRange(...this.mod.niveles[Math.min(n, this.mod.niveles.length - 1)]); }
 
   /** 1 = noche (faros marcados), 0 = atardecer. */
   setNoche(n: number) { this.noche = n; this.beam.visible = n > 0.1; (this.beam.material as MeshBasicMaterial).opacity = 0.42 * n; }
@@ -164,29 +175,33 @@ export class CarModel {
     if (d === this.ultDano && d.version === this.lastVersion) return;
     if (this.aplicados && (d !== this.ultDano || d.dents.length < this.aplicados)) this.repair();
     this.ultDano = d; this.lastVersion = d.version;
-    for (; this.aplicados < d.dents.length; this.aplicados++) this.dent(d.dents[this.aplicados]);
+    for (; this.aplicados < d.dents.length; this.aplicados++) for (const m of this.def) this.cola.push([d.dents[this.aplicados], m]); if (!soltar) this.abolla(1e9);
     this.focos(d.focos);
     for (const s of d.sueltas) { const o = this.pieces[s]; if (o && o.visible) { if (soltar) soltar(o, s); o.visible = false; } }
   }
-  private dent(k: Dent) {
-    for (const { mesh, base } of this.def) {
-      const P = mesh.geometry.getAttribute('position') as BufferAttribute, a = P.array as Float32Array, U = mesh.geometry.getAttribute('uvl') as BufferAttribute; let ch = false;
+  /** Los golpes se marcan por partes en cuadros seguidos (menos de 0.1 s): deformar todo de una vez da un tirón. */
+  private cola: [Dent, { mesh: Mesh; base: Float32Array }][] = [];
+  abolla(tope = 9000) { let n = 0; while (this.cola.length && n < tope) { const [k, m] = this.cola.shift()!; n += m.base.length / 3; this.dent(k, m); } }
+  private dent(k: Dent, { mesh, base }: { mesh: Mesh; base: Float32Array }) {
+    {
+      const P = mesh.geometry.getAttribute('position') as BufferAttribute, a = P.array as Float32Array, U = mesh.geometry.getAttribute('uvl') as BufferAttribute; let ch = false, i0 = 1e9, i1 = 0; const R2 = k.r * k.r;
       for (let i = 0; i < a.length; i += 3) {
-        const x = base[i], y = base[i + 1], z = base[i + 2], q = Math.hypot(x - k.x, (y - k.y) * 0.8, z - k.z) / k.r; if (q >= 1) continue;
-        const w = (1 - q * q) ** 1.4, h = hash3(x, y, z), n = hash3(z, x, y) - 0.5, m = k.depth * w * (0.55 + 0.9 * h); ch = true;
+        const x = base[i], y = base[i + 1], z = base[i + 2], qx = x - k.x, qy = (y - k.y) * 0.8, qz = z - k.z, q2 = (qx * qx + qy * qy + qz * qz) / R2; if (q2 >= 1) continue;
+        const w = (1 - q2) ** 1.4, h = hash3(x, y, z), n = hash3(z, x, y) - 0.5, m = k.depth * w * (0.55 + 0.9 * h); ch = true; if (i < i0) i0 = i; i1 = i;
         let nx = a[i] + k.dx * m + n * k.depth * w * 0.35, ny = a[i + 1] + k.dy * m + (h - 0.5) * k.depth * w * 0.5, nz = a[i + 2] + k.dz * m + n * k.depth * w * 0.3;
         if (k.dz < -0.5 && y > 0.62 && z > 0.8) ny += m * 0.75 * h; // el cofre se levanta y se arruga
         const ex = nx - x, ey = ny - y, ez = nz - z, l = Math.hypot(ex, ey, ez), M = 0.4; if (l > M) { nx = x + (ex / l) * M; ny = y + (ey / l) * M; nz = z + (ez / l) * M; }
         a[i] = nx; a[i + 1] = ny; a[i + 2] = nz;
         if (U) U.setW(i / 3, Math.min(1, U.getW(i / 3) + w * Math.min(1, k.depth * 5)));
       }
-      if (ch) { P.needsUpdate = true; if (U) U.needsUpdate = true; }
+      if (ch) { const v0 = i0 / 3, nv = (i1 - i0) / 3 + 1; P.addUpdateRange(i0, nv * 3); P.needsUpdate = true; if (U) { U.addUpdateRange(v0 * U.itemSize, nv * U.itemSize); U.needsUpdate = true; } }
     }
   }
   private focos(b: boolean[]) {
-    const g = this.lights.geometry, P = g.getAttribute('position'), C = g.getAttribute('color') as BufferAttribute, c = C.array as Float32Array;
+    this.mu.uFoco.value.set(b[0] ? 0 : 1, b[1] ? 0 : 1, b[2] ? 0 : 1, b[3] ? 0 : 1);
+    const base = this.def.find((d) => d.mesh === this.lights)!.base, g = this.lights.geometry, P = g.getAttribute('position'), C = g.getAttribute('color') as BufferAttribute, c = C.array as Float32Array;
     for (let i = 0; i < P.count; i++) {
-      const y = this.def.find((d) => d.mesh === this.lights)!.base[i * 3 + 1], z = P.getZ(i), left = P.getX(i) > 0, k = y < 0.3 ? 1 : b[(z > 0 ? 0 : 2) + (left ? 0 : 1)] ? 0.04 : 1;
+      const y = base[i * 3 + 1], z = P.getZ(i), left = P.getX(i) > 0, k = y < 0.3 || this.mod ? 1 : b[(z > 0 ? 0 : 2) + (left ? 0 : 1)] ? 0.04 : 1;
       c[i * 3] = this.lightCol[i * 3] * k; c[i * 3 + 1] = this.lightCol[i * 3 + 1] * k; c[i * 3 + 2] = this.lightCol[i * 3 + 2] * k;
     }
     C.needsUpdate = true;
@@ -196,7 +211,9 @@ export class CarModel {
     (this.beam.material as MeshBasicMaterial).opacity = 0.42 * this.noche * (b[0] && b[1] ? 0 : b[0] || b[1] ? 0.55 : 1);
   }
   repair() {
+    this.cola = [];
     for (const { mesh, base } of this.def) {
+      for (const n of ['position', 'uvl']) (mesh.geometry.getAttribute(n) as BufferAttribute | undefined)?.clearUpdateRanges();
       (mesh.geometry.getAttribute('position').array as Float32Array).set(base); mesh.geometry.getAttribute('position').needsUpdate = true;
       const U = mesh.geometry.getAttribute('uvl') as BufferAttribute; if (U) { for (let i = 0; i < U.count; i++) U.setW(i, 0); U.needsUpdate = true; }
     }
@@ -206,24 +223,24 @@ export class CarModel {
 
   /** steer en rad, v en m/s, tires = ponchada por rueda. */
   update(dt: number, v: number, steer: number, flat: boolean[], roll: number, pitch: number, heave = 0) {
-    this.rot += (v / WHEEL_Y) * dt;
+    this.rot = (this.rot + (v / this.ry) * dt) % (Math.PI * 200);
     for (let i = 0; i < 4; i++) {
-      const w = this.wheels[i], f = flat[i]; if (i < 2) w.rotation.y = steer;
-      this.spin[i].rotation.x = (i % 2 ? -1 : 1) * this.rot; w.scale.set(f ? 1.16 : 1, f ? 0.84 : 1, 1); w.position.y = WHEEL_Y * (f ? 0.8 : 1);
-      if (f) this.spin[i].rotation.x += Math.sin(this.rot * 2) * 0.05;
+      const f = flat[i], d = i < 2 ? 0 : 1, izq = i % 2 === 0; E.set(0, (izq ? 0 : Math.PI) + (d ? 0 : steer), 0); Q.setFromEuler(E); E.set((izq ? 1 : -1) * this.rot + (f ? Math.sin(this.rot * 2) * 0.05 : 0), 0, 0); // el giro va primero, la dirección después
+      V.set(izq ? this.rx[d] : -this.rx[d], this.ry * (f ? 0.8 : 1), this.rz[d]); M1.makeRotationFromEuler(E); M0.makeScale(this.rs[0] * (f ? 1.16 : 1), this.rs[1], this.rs[1]); M1.multiply(M0); M0.makeRotationFromQuaternion(Q); if (f) { M2.makeScale(1, 0.84, 1); M0.premultiply(M2); } M0.multiply(M1).setPosition(V); this.ruedas.setMatrixAt(i, M0);
     }
+    this.ruedas.instanceMatrix.needsUpdate = true;
     const sink = 0.035, r = ((flat[1] ? 1 : 0) + (flat[3] ? 1 : 0) - (flat[0] ? 1 : 0) - (flat[2] ? 1 : 0)) * sink, p = ((flat[0] ? 1 : 0) + (flat[1] ? 1 : 0) - (flat[2] ? 1 : 0) - (flat[3] ? 1 : 0)) * sink * 0.5;
     this.body.rotation.z = roll + r; this.body.rotation.x = pitch + p; this.body.position.y = heave;
   }
   /** Coche translúcido para el fantasma: sin sombra, faros ni choque. */
   fantasma() {
-    for (const m of [this.mat, this.glassMat]) { m.transparent = true; m.opacity = 0.34; m.depthWrite = false; }
+    for (const m of [this.mat, this.matM, this.glassMat]) { m.transparent = true; m.opacity = 0.34; m.depthWrite = false; }
     const l = this.lights.material as MeshBasicMaterial; l.transparent = true; l.opacity = 0.5; this.shadow.visible = this.beam.visible = false; (this.glow.material as MeshBasicMaterial).opacity = 0.4;
   }
-  freno(on: boolean) { (this.lights.material as MeshBasicMaterial).color.setScalar(on ? 1.25 : 1); }
+  freno(on: boolean) { const v = on ? 2.4 : 1; if (this.mu.uFreno.value === v) return; this.mu.uFreno.value = v; if (!this.mod) (this.lights.material as MeshBasicMaterial).color.setScalar(on ? 1.25 : 1); }
 
   dispose() {
     this.body.traverse((o) => { const m = o as Mesh; if (m.isMesh) m.geometry.dispose(); }); this.own.forEach((o) => o.dispose()); this.own = [];
-    this.body.clear(); this.root.clear(); this.root.add(this.body); this.wheels = []; this.spin = []; this.def = []; this.pieces = {}; this.anclas = {}; this.aplicados = 0; this.lastVersion = -1;
+    this.body.clear(); this.root.clear(); this.root.add(this.body); this.cuerpo = null; this.mod = undefined; this.def = []; this.pieces = {}; this.anclas = {}; this.aplicados = 0; this.lastVersion = -1;
   }
 }

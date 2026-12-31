@@ -9,14 +9,14 @@ import type { EntitlementsProvider, EntradaRanking, LeaderboardProvider, Multipl
 const F = (o: Record<string, string>) => o as never;
 /** Rivales locales con nombre y coche propios. Siempre se muestran con la etiqueta BOT. */
 export const BOTS: Participante[] = ([
-  ['Nadia Volta', 'NADIA', 0.86, { carroceria: 'body_kitsune', pintura: 'paint_cian', neon: 'neon_magenta', colorRines: 'rincolor_magenta', rines: 'rin_seis', spoiler: 'spoiler_medio', cofre: 'cofre_carbono', vinil: 'vinil_nada', vidrios: 'vidrio_oscuro' }],
-  ['Beto Turbina', 'BETO 7', 0.62, { carroceria: 'body_kitsune', pintura: 'paint_amarillo', neon: 'neon_verde', colorRines: 'rincolor_verde', rines: 'rin_cinco', spoiler: 'spoiler_gt', cofre: 'cofre_liso', vinil: 'vinil_nada', vidrios: 'vidrio_oscuro' }],
-  ['Ciro Medianoche', 'CIRO', 0.74, { carroceria: 'body_torii', pintura: 'paint_morado', neon: 'neon_naranja', colorRines: 'rincolor_naranja', rines: 'rin_seis', spoiler: 'spoiler_medio', cofre: 'cofre_carbono', vinil: 'vinil_nada', vidrios: 'vidrio_oscuro' }],
-  ['Lupe Rebufo', 'LUPE', 0.7, { carroceria: 'body_torii', pintura: 'paint_verde', neon: 'neon_verde', cofre: 'cofre_carbono', spoiler: 'spoiler_gt', vinil: 'vinil_nada', rines: 'rin_malla' }],
-  ['Iker Salitre', 'IKER', 0.55, { carroceria: 'body_kitsune', pintura: 'paint_turquesa', neon: 'neon_cian', cofre: 'cofre_toma', spoiler: 'spoiler_cola', vinil: 'vinil_tajo' }],
-  ['Mara Diésel', 'MARA', 0.8, { carroceria: 'body_torii', pintura: 'paint_grafito', neon: 'neon_naranja', cofre: 'cofre_carbono_toma', spoiler: 'spoiler_gt', vinil: 'vinil_nada', colorRines: 'rincolor_bronce' }],
-  ['Teo Guardarriel', 'TEO', 0.45, { carroceria: 'body_kitsune', pintura: 'paint_naranja', neon: 'neon_cian', spoiler: 'spoiler_medio', vinil: 'vinil_franjas', cofre: 'cofre_liso' }],
-  ['Ximena Croma', 'XIME', 0.78, { carroceria: 'body_kitsune', pintura: 'paint_perla', neon: 'neon_morado', cofre: 'cofre_carbono', spoiler: 'spoiler_gt', vinil: 'vinil_nada' }],
+  ['Nadia Volta', 'NADIA', 0.86, { carroceria: 'auto_kaiju_gt', pintura: 'paint_fabrica', rines: 'rin_fabrica', neon: 'neon_magenta', vinil: 'vinil_nada', vidrios: 'vidrio_medio', tinteFocos: 'tinte_foco_blanco', tinteTraseros: 'tinte_tra_rojo' }],
+  ['Beto Turbina', 'BETO 7', 0.62, { carroceria: 'auto_sakura_r', pintura: 'paint_fabrica', rines: 'rin_fabrica', neon: 'neon_verde', vinil: 'vinil_nada', vidrios: 'vidrio_medio', tinteFocos: 'tinte_foco_blanco', tinteTraseros: 'tinte_tra_rojo' }],
+  ['Ciro Medianoche', 'CIRO', 0.74, { carroceria: 'auto_shogun_evo', pintura: 'paint_fabrica', rines: 'rin_fabrica', neon: 'neon_naranja', vinil: 'vinil_nada', vidrios: 'vidrio_medio', tinteFocos: 'tinte_foco_blanco', tinteTraseros: 'tinte_tra_rojo' }],
+  ['Lupe Rebufo', 'LUPE', 0.7, { carroceria: 'auto_kitsune_h', pintura: 'paint_fabrica', rines: 'rin_fabrica', neon: 'neon_verde', vinil: 'vinil_nada', vidrios: 'vidrio_medio', tinteFocos: 'tinte_foco_blanco', tinteTraseros: 'tinte_tra_rojo' }],
+  ['Iker Salitre', 'IKER', 0.55, { carroceria: 'auto_ronin_s', pintura: 'paint_fabrica', rines: 'rin_fabrica', neon: 'neon_cian', vinil: 'vinil_nada', vidrios: 'vidrio_medio', tinteFocos: 'tinte_foco_blanco', tinteTraseros: 'tinte_tra_rojo' }],
+  ['Mara Diésel', 'MARA', 0.8, { carroceria: 'auto_kuro_gt', pintura: 'paint_fabrica', rines: 'rin_fabrica', neon: 'neon_rojo', vinil: 'vinil_nada', vidrios: 'vidrio_medio', tinteFocos: 'tinte_foco_blanco', tinteTraseros: 'tinte_tra_rojo' }],
+  ['Teo Guardarriel', 'TEO', 0.45, { carroceria: 'auto_bufalo_69', pintura: 'paint_fabrica', rines: 'rin_fabrica', neon: 'neon_naranja', vinil: 'vinil_nada', vidrios: 'vidrio_medio', tinteFocos: 'tinte_foco_blanco', tinteTraseros: 'tinte_tra_rojo' }],
+  ['Ximena Croma', 'XIME', 0.78, { carroceria: 'auto_cometa_67', pintura: 'paint_fabrica', rines: 'rin_fabrica', neon: 'neon_morado', vinil: 'vinil_nada', vidrios: 'vidrio_medio', tinteFocos: 'tinte_foco_blanco', tinteTraseros: 'tinte_tra_rojo' }],
   ['Rulo Banqueta', 'RULO', 0.5, { carroceria: 'body_torii', pintura: 'paint_rojo', neon: 'neon_magenta', spoiler: 'spoiler_cola', vinil: 'vinil_mitad' }],
   ['Dafne Octano', 'DAFNE', 0.83, { carroceria: 'body_kitsune', pintura: 'paint_plata', neon: 'neon_morado', spoiler: 'spoiler_gt', vinil: 'vinil_facetas', cofre: 'cofre_toma' }],
 ] as [string, string, number, Record<string, string>][]).map(([nombre, placa, habilidad, f], i) => ({ id: `bot-${i}`, nombre, habilidad, bot: true, setup: setupAleatorio(hashString(nombre), F(f), placa) }));

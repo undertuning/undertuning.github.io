@@ -62,12 +62,14 @@ export class LobbyScene {
     // gente
     for (let i = 0; i < N; i++) { const x = -i * PASO_FILA, q = r(); if (i > 0 && q < 0.75) persona(w, x + 1.75, -2.0 - r() * 1.4, range(r, -0.7, 0.9), r, Math.floor(r() * 3)); if (q < 0.4) persona(w, x + 0.9, -3.3, range(r, -2, 2), r, 2); if (i > 3 && q > 0.55) persona(w, x + 2.6, 3.0 + r(), range(r, 2.2, 4), r, Math.floor(r() * 3)); }
     // coches
-    lista.forEach((d, i) => { const m = new CarModel(d.setup), x = -i * PASO_FILA; m.root.position.set(x, 0, 0); m.root.rotation.y = -0.36; m.setNoche(0.0); m.update(0, 0, i % 3 === 0 ? 0.3 : 0, [false, false, false, false], 0, 0); this.group.add(m.root); this.autos.push({ m, d, x }); const c = new Color().set((d.setup.piezas.neon && neonHex(d.setup)) || '#000').convertLinearToSRGB(); luz.pon(x - 0.9, 0.5, 2.6, [c.r, c.g, c.b], 0.55, 5.5); luz.pon(x - 1.8, 0.9, 4.6, [0.85, 0.9, 1], 0.5, 5); });
+    lista.forEach((d, i) => { const m = new CarModel(d.setup, true), x = -i * PASO_FILA; m.detalle(i ? 1 : 0); m.root.position.set(x, 0, 0); m.root.rotation.y = -0.36; m.setNoche(0.0); m.update(0, 0, i % 3 === 0 ? 0.3 : 0, [false, false, false, false], 0, 0); this.group.add(m.root); this.autos.push({ m, d, x }); const c = new Color().set((d.setup.piezas.neon && neonHex(d.setup)) || '#000').convertLinearToSRGB(); luz.pon(x - 0.9, 0.5, 2.6, [c.r, c.g, c.b], 0.55, 5.5); luz.pon(x - 1.8, 0.9, 4.6, [0.85, 0.9, 1], 0.5, 5); });
     for (let i = 0; i < 9; i++) luz.pon(6 - i * 11, 6, 9, [1, 0.74, 0.46], 0.75, 12);
     w.bake(luz.hornea); g.bake(luz.hornea); F.bake((_x, y, _z, a, b, c, o) => { const u = 0.55 + 0.25 * b + 0.12 * c + 0.1 * a; o[0] = u; o[1] = u; o[2] = u * 1.12; void y; });
     for (const [b, m, ro] of [[g, mg, -1], [w, mw, 0], [F, mw, 0], [h, mh, 5]] as [MeshBuilder, ShaderMaterial, number][]) { const q = new Mesh(b.geometry(), m); q.renderOrder = ro; q.frustumCulled = false; this.group.add(q); }
     void mix;
   }
+  /** Más detalle solo en los coches cercanos a la cámara. */
+  enfoca(x: number) { for (const a of this.autos) { const d = Math.abs(a.x - x); a.m.detalle(d < 2 ? 0 : d < 13 ? 1 : 2); } }
   toca(ndc: Vector2, cam: Camera): number { this.ray.setFromCamera(ndc, cam); let b = -1, d = 1e9; this.autos.forEach((a, i) => { const h = this.ray.intersectObject(a.m.body, true)[0]; if (h && h.distance < d) { d = h.distance; b = i; } }); return b; }
   dispose() { this.autos.forEach((a) => a.m.dispose()); this.mats.forEach((m) => m.dispose()); this.group.traverse((o: Object3D) => { const m = o as Mesh; if (m.geometry) m.geometry.dispose(); }); }
 }

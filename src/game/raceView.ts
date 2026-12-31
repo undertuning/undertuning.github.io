@@ -1,9 +1,11 @@
-import { Color, Group, Mesh, MeshBasicMaterial, Object3D, Scene, WebGLRenderer } from 'three';
+import { Color, Group, Mesh, MeshBasicMaterial, Object3D, Scene, WebGLRenderer, WebGLRenderTarget } from 'three';
 import { CarModel } from '../car/carModel';
+import { reflejo } from '../car/carMaterial';
+import { cargaModelo } from '../car/modelos';
 import { TraficoModel } from '../car/trafficModel';
 import { enFantasma } from '../modes/ghost';
 import type { Carrera } from '../modes/race';
-import type { Setup } from '../tuning/setup';
+import { modeloDe, type Setup } from '../tuning/setup';
 import { BridgeScene, type Escena3D } from '../track/bridgeScene';
 import { B, BridgeTrack } from '../track/bridgeTrack';
 import { ATAJOS, BASURA, relieve, RUTA } from '../track/cityLayout';
@@ -17,46 +19,51 @@ import { L, MeshBuilder, RGB, V3 } from './meshbuilder';
 import { worldMaterial } from './materials';
 import { lerp, wrapAngle } from './rng';
 
-export interface Calidad { alto: boolean }
+/** 2 = alto, 1 = medio, 0 = ligero. Solo cambia el dibujo; la simulación es la misma. */
+export type Nivel = 0 | 1 | 2;
 let ciudadCache: { tr: CityTrack; es: CityScene } | null = null;
 
 /** Dibuja una Carrera: escenario, coches, tráfico, efectos, cámara y sonido. No decide nada del juego. */
 export class RaceView {
-  scene = new Scene(); cam = new CamaraCarrera(); fx: Efectos; escena!: Escena3D; private luces: LucesCoche; private autos: CarModel[] = []; private traf: TraficoModel; private fant: CarModel | null = null; private puerta = new Group(); private guias: Mesh | null = null; private cpVisto = -1; private tHumo = 0; private noche: boolean; private pose = { x: 0, y: 0, z: 0, yaw: 0 }; private mg = worldMaterial(); private tRoce = 0; fantVisible = false;
-  constructor(private r: WebGLRenderer, public c: Carrera, private q: Calidad, private setupFant?: Setup) { this.noche = c.cfg.track.id === 'ciudad'; this.luces = new LucesCoche(this.noche ? 'noche' : 'atardecer'); this.fx = new Efectos(this.noche); this.traf = new TraficoModel(this.noche); }
+  scene = new Scene(); cam = new CamaraCarrera(); fx: Efectos; escena!: Escena3D; private luces: LucesCoche; private autos: CarModel[] = []; private traf: TraficoModel; private fant: CarModel | null = null; private puerta = new Group(); private guias: Mesh | null = null; private cpVisto = -1; private tHumo = 0; private noche: boolean; private tmpC = new Color(); private pose = { x: 0, y: 0, z: 0, yaw: 0 }; private mg = worldMaterial(); private tRoce = 0; fantVisible = false; private nf = 0;
+  constructor(private r: WebGLRenderer, public c: Carrera, private q: Nivel, private setupFant?: Setup) { this.noche = c.cfg.track.id === 'ciudad'; this.luces = new LucesCoche(this.noche ? 'noche' : 'atardecer'); this.fx = new Efectos(this.noche); this.traf = new TraficoModel(this.noche); }
 
   async prepara(prog: (p: number) => void) {
+    await Promise.all([...this.c.corredores.map((x) => x.setup), this.setupFant].map((s) => { const id = s && modeloDe(s); return id ? cargaModelo(id) : null; }));
     const tr = this.c.cfg.track, cede = () => new Promise<void>((ok) => setTimeout(ok));
     if (tr instanceof CityTrack) {
-      if (!ciudadCache) { const es = new CityScene(tr, true); for (const p of es.construye()) { prog(p * 0.85); await cede(); } ciudadCache = { tr, es }; } else { ciudadCache.es.cambia(tr); }
+      if (!ciudadCache) { const es = new CityScene(tr, true); for (const p of es.construye()) { prog(p * 0.72); await cede(); } for (const p of es.precalienta(this.r)) { prog(0.72 + p * 0.14); await cede(); } ciudadCache = { tr, es }; } else { ciudadCache.es.cambia(tr); }
       ciudadCache.tr = tr; this.escena = ciudadCache.es; this.haceGuias();
     } else this.escena = new BridgeScene(tr as BridgeTrack);
-    prog(0.87); await cede(); this.scene.environment = entorno(this.r, this.noche ? 'noche' : 'atardecer'); this.scene.environmentIntensity = this.noche ? 0.95 : 0.75; this.scene.add(this.escena.group, this.luces, this.fx.group, this.traf.group, this.puerta);
-    for (const x of this.c.corredores) { const m = new CarModel(x.setup); m.setNoche(this.noche ? 1 : 0); if (!this.noche) m.sombra(0, -1.6, 1.45); this.autos.push(m); this.scene.add(m.root); await cede(); }
-    if (this.c.cfg.fantasma) { this.fant = new CarModel(this.setupFant ?? this.c.cfg.jugador.setup); this.fant.setNoche(0); this.fant.fantasma(); this.scene.add(this.fant.root); }
-    prog(0.94); this.calidad(this.q); const y = this.c.yo.sim; this.escena.update(y.x, y.y, y.z, (this.s0 + this.c.yo.avance), true); this.frame(0, true); await cede(); this.r.compile(this.scene, this.cam.cam); prog(1);
+    prog(0.87); await cede(); this.scene.environment = entorno(this.r, this.noche ? 'noche' : 'atardecer'); this.scene.environmentIntensity = this.noche ? 0.95 : 0.75; if (this.noche) { reflejo.uCielo.value.set(0.3, 0.24, 0.5); reflejo.uSuelo.value.set(0.05, 0.035, 0.07); } else { reflejo.uCielo.value.set(0.85, 0.42, 0.5); reflejo.uSuelo.value.set(0.16, 0.09, 0.1); } this.scene.add(this.escena.group, this.luces, this.fx.group, this.traf.group, this.puerta);
+    for (const x of this.c.corredores) { const m = new CarModel(x.setup, x !== this.c.yo || this.q === 0); m.setNoche(this.noche ? 1 : 0); if (!this.noche) m.sombra(0, -1.6, 1.45); this.autos.push(m); this.scene.add(m.root); await cede(); }
+    if (this.c.cfg.fantasma) { this.fant = new CarModel(this.setupFant ?? this.c.cfg.jugador.setup, true); this.fant.setNoche(0); this.fant.fantasma(); this.scene.add(this.fant.root); }
+    prog(0.94); if (this.escena instanceof CityScene) this.scene.add(this.escena.muestraTrozo()); this.hacePuertas(); this.calidad(this.q); const y = this.c.yo.sim; this.escena.update(y.x, y.y, y.z, (this.s0 + this.c.yo.avance), true); this.frame(0, true); await cede(); if (this.r.getContext().getExtension('KHR_parallel_shader_compile')) await this.r.compileAsync(this.scene, this.cam.cam); else this.r.compile(this.scene, this.cam.cam);
+    // dibuja ya dos cuadros completos fuera de pantalla: texturas, búferes y shaders quedan listos antes de la cuenta
+    const t = new WebGLRenderTarget(64, 64); this.fx.muestra(true); for (const p of this.puerta.children) p.visible = true; this.r.setRenderTarget(t); for (let i = 0; i < 2; i++) { this.r.render(this.scene, this.cam.cam); await cede(); } this.r.setRenderTarget(null); t.dispose(); this.fx.muestra(false); this.cpVisto = -1; this.puertas(); prog(1);
   }
   private get s0() { return (this.c.cfg.track as unknown as { s0: number }).s0; }
-  calidad(q: Calidad) { this.q = q; this.fx.factor = q.alto ? 1 : 0.5; if (this.escena instanceof CityScene) { this.escena.espejoOn = q.alto; this.escena.vista = q.alto ? 185 : 140; } if (this.escena instanceof BridgeScene) this.escena.vista = q.alto ? 9 : 6; }
+  calidad(q: Nivel) { this.q = q; this.fx.factor = [0.4, 0.7, 1][q]; if (this.escena instanceof CityScene) { this.escena.espejoOn = q > 0; this.escena.radioEspejo = q > 1 ? 125 : 62; this.escena.vista = [120, 150, 185][q]; } if (this.escena instanceof BridgeScene) this.escena.vista = [6, 7, 9][q]; }
 
   frame(dt: number, fuerza = false) {
     const c = this.c, a = c.alfa, yo = c.yo.sim; let py = 0;
     c.corredores.forEach((x, i) => {
-      const s = x.sim, m = this.autos[i], p = c.prev[i] ?? s, X = lerp(p.x, s.x, a), Y = lerp(p.y, s.y, a), Z = lerp(p.z, s.z, a), yaw = p.yaw + wrapAngle(s.yaw - p.yaw) * a; m.root.position.set(X, Y, Z); m.root.rotation.y = yaw;
+      const s = x.sim, m = this.autos[i], p = c.prev[i] ?? s, X = lerp(p.x, s.x, a), Y = lerp(p.y, s.y, a), Z = lerp(p.z, s.z, a), yaw = p.yaw + wrapAngle(s.yaw - p.yaw) * a; m.root.position.set(X, Y, Z); 
       if (x === c.yo) { Object.assign(this.pose, { x: X, y: Y, z: Z, yaw }); py = Y; }
       const lean = Math.max(-0.075, Math.min(0.075, s.yawRate * s.vel * 0.0036)), dive = Math.max(-0.045, Math.min(0.05, -s.accel * 0.0032)); // carrocería: balanceo e inclinación
       const roll = s.roll, pitch = s.pitch; m.root.rotation.set(0, yaw, 0); m.update(dt, s.vel, -s.steer * (s.derrape ? -0.45 : 1) * Math.max(0.12, 0.5 - Math.abs(s.vel) * 0.006), s.ponchadas, roll - lean, pitch + dive, s.volcado ? 0.75 : Math.abs(roll) > 0.6 ? 0.35 : 0);
       m.setFaros(!s.volcado); m.freno(s.frenando); if (s.ponchadas.some(Boolean) && Math.abs(s.vel) > 6) m.body.position.y += Math.sin(performance.now() * 0.05) * 0.012;
-      m.syncDamage(s.dano, (o, slot) => this.suelta(m, o, slot, s)); this.eventos(x === c.yo, s); this.rodada(i, s, dt);
+      if (x !== c.yo) { const d = (X - this.pose.x) ** 2 + (Z - this.pose.z) ** 2; m.detalle(d > 1200 ? 2 : d > 120 || !this.q ? 1 : 0); m.root.visible = d < 260000; } else m.detalle(this.q ? 0 : 1);
+      m.syncDamage(s.dano, (o, slot) => this.suelta(m, o, slot, s)); m.abolla(); this.eventos(x === c.yo, s); this.rodada(i, s, dt);
     });
-    this.traf.update(c.trafico.v, this.pose.x, this.pose.z, this.q.alto ? 620 : 380);
+    this.traf.update(c.trafico.v, this.pose.x, this.pose.z, [330, 470, 620][this.q]);
     if (this.fant && c.cfg.fantasma) { const g = enFantasma(c.cfg.fantasma, Math.max(0, c.t)); this.fant.root.visible = this.fantVisible = !g.fin && c.estado !== 'fin'; this.fant.root.position.set(g.x, g.y, g.z); this.fant.root.rotation.y = g.yaw; this.fant.update(dt, g.v, 0, [false, false, false, false], 0, 0); }
-    this.puertas(); this.cam.sigue(yo, dt, this.pose); this.escena.update(this.pose.x, py, this.pose.z, this.s0 + c.yo.avance, fuerza); this.iluminar(dt); this.fx.update(dt);
+    this.puertas(); this.cam.sigue(yo, dt, this.pose); this.escena.update(this.pose.x, py, this.pose.z, this.s0 + c.yo.avance, fuerza); if (!(this.nf++ % 4)) this.iluminar(dt * 4); this.fx.update(dt);
     this.tHumo -= dt; if (this.tHumo <= 0) this.tHumo = 0.045; this.tRoce -= dt;
   }
   private iluminar(dt: number) {
     const { x, y, z } = this.pose; this.luces.sigue(x, y, z, this.noche ? [[-4, 8, 3], [5, 5, -6]] : [[-2, 1.9, 9], [4, 7, -8]]); if (!(this.escena instanceof CityScene)) return;
-    const l = this.escena.luces.cerca(x, z); if (!l) return; const s = l.map((o) => ({ o, k: Math.hypot(o.x - x, (o.y - y) * 0.6, o.z - z) - (o.r + o.g + o.b < 2.6 ? 1.5 : 0) })).sort((a, b) => a.k - b.k), f = 1 - Math.exp(-7 * dt); this.luces.neon.forEach((p, i) => { const q = s[i]?.o; if (!q) return; p.position.lerp({ x: q.x, y: q.y, z: q.z } as never, f || 1); p.color.lerp(new Color(q.r, q.g, q.b), f || 1); p.intensity = 34; });
+    const l = this.escena.luces.cerca(x, z); if (!l) return; const s = l.map((o) => ({ o, k: Math.hypot(o.x - x, (o.y - y) * 0.6, o.z - z) - (o.r + o.g + o.b < 2.6 ? 1.5 : 0) })).sort((a, b) => a.k - b.k), f = 1 - Math.exp(-7 * dt); this.luces.neon.forEach((p, i) => { const q = s[i]?.o; if (!q) return; p.position.lerp({ x: q.x, y: q.y, z: q.z } as never, f || 1); p.color.lerp(this.tmpC.setRGB(q.r, q.g, q.b), f || 1); p.intensity = 34; });
   }
   private rodada(i: number, s: Carrera['yo']['sim'], dt: number) {
     const hum = this.tHumo <= 0; void dt; const sn = Math.sin(s.yaw), cs = Math.cos(s.yaw);
@@ -77,8 +84,10 @@ export class RaceView {
   private suelta(m: CarModel, o: Object3D, slot: string, s: Carrera['yo']['sim']) { m.root.updateMatrixWorld(true); const k = o.clone(true); k.visible = true; const g = new Group(), z = slot === 'defensaDelantera' ? 2 : -2; g.position.set(s.x + Math.sin(s.yaw) * z, s.y + 0.5, s.z + Math.cos(s.yaw) * z); g.rotation.y = s.yaw; k.position.set(0, -0.5, -z); g.add(k); this.fx.suelta(g, s.vx * 0.55 + (Math.random() - 0.5) * 5, 4 + Math.random() * 2, s.vz * 0.55 + (Math.random() - 0.5) * 5, s.y + 0.25, 9); }
 
   /** Pórtico del siguiente checkpoint; la meta lleva cuadros. */
-  private puertas() {
-    const c = this.c, i = c.yo.cp; if (i === this.cpVisto) return; this.cpVisto = i; this.puerta.traverse((o) => { if ((o as Mesh).isMesh) (o as Mesh).geometry.dispose(); }); this.puerta.clear(); const tr = c.cfg.track; if (i >= tr.checkpoints.length) return;
+  private puertas() { const i = this.c.yo.cp; if (i === this.cpVisto) return; this.cpVisto = i; this.puerta.children.forEach((o, k) => { o.visible = k === i; }); }
+  private hacePuertas() { for (let i = 0; i < this.c.cfg.track.checkpoints.length; i++) this.hacePuerta(i); }
+  private hacePuerta(i: number) {
+    const c = this.c, tr = c.cfg.track;
     const meta = i === tr.checkpoints.length - 1, s = tr.checkpoints[i] + this.s0, puente = tr.id === 'puente', d0 = puente ? 1.2 : -8.4, d1 = puente ? B.BORDE - 0.3 : 8.4, H = 6.6, b = new MeshBuilder(), A: RGB = meta ? [1, 0.72, 0.24] : [0.18, 0.85, 0.95], m = tr.camino.en(s), M = (d: number, y: number, dz = 0): V3 => [-(d), y, dz]; b.place(m.x, m.y, m.z, m.yaw);
     for (const d of [d0, d1]) { b.box(-d, H / 2, 0, 0.55, H, 0.55, [0.13, 0.11, 0.18]); b.box(-d, H / 2, -0.3, 0.2, H - 0.4, 0.06, A, L.EMIS); b.box(-d, 0.4, 0, 0.9, 0.8, 0.9, [1, 0.8, 0.25], L.HAZARD); } b.bar(M(d0, H), M(d1, H), 0.6, [0.13, 0.11, 0.18]); b.bar(M(d0, H + 0.75), M(d1, H + 0.75), 0.35, [0.13, 0.11, 0.18]);
     if (meta) { const n = 20, w = (d1 - d0) / n; for (let k = 0; k < n; k++) for (let j = 0; j < 2; j++) b.box(-(d0 + w * (k + 0.5)), H - 0.15 + j * 0.55, -0.34, w, 0.55, 0.05, (k + j) % 2 ? [0.97, 0.94, 0.9] : [0.08, 0.07, 0.1], L.EMIS); for (let k = 0; k < n; k++) for (let j = 0; j < 3; j++) { const x0 = -(d0 + w * k), x1 = -(d0 + w * (k + 1)); b.quad([x1, 0.04, j * 0.8 + 0.8], [x0, 0.04, j * 0.8 + 0.8], [x0, 0.04, j * 0.8], [x1, 0.04, j * 0.8], (k + j) % 2 ? [0.92, 0.88, 0.86] : [0.1, 0.09, 0.12], L.EMIS); } }

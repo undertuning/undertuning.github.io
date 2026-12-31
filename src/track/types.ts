@@ -34,10 +34,13 @@ export class Camino {
     for (let i = 1; i < n; i++) { let d = this.A[i] - this.A[i - 1]; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; this.A[i] = this.A[i - 1] + d; }
     for (let i = 1; i < n - 1; i++) this.K[i] = (this.A[i + 1] - this.A[i - 1]) / (2 * paso);
   }
-  en(s: number, d = 0): Muestra {
-    const q = Math.max(0, Math.min(this.n - 1.0001, s / this.paso)), i = Math.floor(q), t = q - i, m = (A: Float32Array) => A[i] + (A[i + 1] - A[i]) * t;
-    const yaw = m(this.A); return { x: m(this.X) - Math.cos(yaw) * d, y: m(this.Y), z: m(this.Z) + Math.sin(yaw) * d, yaw, k: m(this.K) };
+  /** Punto a distancia s. Con `o` reutiliza el objeto: se llama miles de veces por segundo y crear basura provoca pausas. */
+  en(s: number, d = 0, o: Muestra = { x: 0, y: 0, z: 0, yaw: 0, k: 0 }): Muestra {
+    const q = Math.max(0, Math.min(this.n - 1.0001, s / this.paso)), i = Math.floor(q), j = i + 1, t = q - i, { X, Y, Z, A, K } = this;
+    const yaw = A[i] + (A[j] - A[i]) * t; o.x = X[i] + (X[j] - X[i]) * t - Math.cos(yaw) * d; o.y = Y[i] + (Y[j] - Y[i]) * t; o.z = Z[i] + (Z[j] - Z[i]) * t + Math.sin(yaw) * d; o.yaw = yaw; o.k = K[i] + (K[j] - K[i]) * t; return o;
   }
+  /** Solo la curvatura en s. */
+  curva(s: number) { const q = Math.max(0, Math.min(this.n - 1.0001, s / this.paso)), i = Math.floor(q); return this.K[i] + (this.K[i + 1] - this.K[i]) * (q - i); }
   /** Proyección; con pista previa busca solo alrededor. */
   proyecta(x: number, z: number, hint = -1): { s: number; d: number; i: number; dist: number } {
     let a = 0, b = this.n - 2; if (hint >= 0) { a = Math.max(0, hint - 8); b = Math.min(this.n - 2, hint + 8); }

@@ -19,6 +19,7 @@ export type Evento =
   | { t: 'roce'; x: number; y: number; z: number; f: number }
   | { t: 'ponchadura'; rueda: number } | { t: 'aterriza'; f: number } | { t: 'salto' } | { t: 'vuelco' } | { t: 'vidrio'; x: number; y: number; z: number } | { t: 'basura'; id: number; x: number; y: number; z: number };
 
+const ALT = [0, 0, 0, 0], RELACION = [0, 0.16, 0.3, 0.46, 0.64, 0.84, 1.3];
 export class CarSim {
   x = 0; y = 0; z = 0; yaw = 0; vx = 0; vy = 0; vz = 0; yawRate = 0;
   steer = 0; rpm = 0.15; marcha = 1; roll = 0; pitch = 0; rollV = 0; pitchV = 0;
@@ -31,7 +32,7 @@ export class CarSim {
   get f(): [number, number] { return [Math.sin(this.yaw), Math.cos(this.yaw)]; }
   get vel() { return this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw); }
   get rapidez() { return Math.hypot(this.vx, this.vz); }
-  get nPonchadas() { return this.ponchadas.reduce((a, b) => a + (b ? 1 : 0), 0); }
+  get nPonchadas() { const p = this.ponchadas; return (p[0] ? 1 : 0) + (p[1] ? 1 : 0) + (p[2] ? 1 : 0) + (p[3] ? 1 : 0); }
 
   coloca(x: number, y: number, z: number, yaw: number, v = 0) {
     Object.assign(this, { x, y, z, yaw, vx: Math.sin(yaw) * v, vz: Math.cos(yaw) * v, vy: 0, yawRate: 0, roll: 0, pitch: 0, rollV: 0, pitchV: 0, suelo: true, volcado: false, derrape: false, steer: 0, tVuelco: 0 });
@@ -96,14 +97,14 @@ export class CarSim {
 
     this.vertical(dt, tr);
     tr.colisiona(this, dt);
-    const m = Math.abs(vf) / CAR.VMAX, g = [0, 0.16, 0.3, 0.46, 0.64, 0.84, 1.3];
+    const m = Math.abs(vf) / CAR.VMAX, g = RELACION;
     let q = 1; while (q < 5 && m > g[q]) q++; this.marcha = q;
     const r = clamp((m - g[q - 1] * 0.72) / (g[q] - g[q - 1] * 0.72), 0, 1.05);
     this.rpm = damp(this.rpm, 0.16 + r * 0.8 + (this.derrape ? 0.12 : 0) + (inp.gas && Math.abs(vf) < 1 ? 0.4 : 0), 9, dt);
   }
 
   private vertical(dt: number, tr: Track) {
-    const h = [0, 1, 2, 3].map((i) => { const [a, b] = this.rueda(i); return tr.suelo(a, b, this.y, this).h; });
+    const h = ALT, sy = Math.sin(this.yaw), cy = Math.cos(this.yaw); for (let i = 0; i < 4; i++) { const lx = i % 2 === 0 ? 0.78 : -0.78, lz = i < 2 ? 1.31 : -1.23; h[i] = tr.suelo(this.x + cy * lx + sy * lz, this.z - sy * lx + cy * lz, this.y, this).h; }
     const avg = (h[0] + h[1] + h[2] + h[3]) / 4, front = (h[0] + h[1]) / 2, back = (h[2] + h[3]) / 2, left = (h[0] + h[2]) / 2, right = (h[1] + h[3]) / 2;
     const tp = -Math.atan2(front - back, 2.54), tr2 = clamp(Math.atan2(left - right, 1.56), -0.6, 0.6);
     if (this.suelo) {

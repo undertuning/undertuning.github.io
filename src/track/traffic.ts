@@ -8,6 +8,7 @@ export interface Veh {
   x: number; y: number; z: number; yaw: number; ox: number; oz: number; oyaw: number; vx: number; vz: number; w: number; golpeado: boolean; vact: number;
 }
 export const VL = 2.05, VW = 0.84; // la caja de choque es un poco menor que el dibujo: los roces son a favor del jugador
+const TMP = { x: 0, y: 0, z: 0, yaw: 0, k: 0 };
 const COLORES = [0x8d8a92, 0xb9b3b5, 0x5b5762, 0x7a6f72, 0x9c9490, 0x4b4954, 0x86756a, 0x6d7484, 0xa39a86];
 
 /**
@@ -34,7 +35,7 @@ export class Trafico {
     void this.Y0;
   }
   private situa(q: Veh) {
-    const m = this.tr.camino.en(q.s, q.d); q.x = m.x + q.ox; q.z = m.z + q.oz; q.y = m.y; q.yaw = m.yaw + (q.dir < 0 ? Math.PI : 0) + q.oyaw;
+    const m = this.tr.camino.en(q.s, q.d, TMP); q.x = m.x + q.ox; q.z = m.z + q.oz; q.y = m.y; q.yaw = m.yaw + (q.dir < 0 ? Math.PI : 0) + q.oyaw;
   }
   step(dt: number) {
     for (const q of this.v) {

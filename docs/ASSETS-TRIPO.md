@@ -58,6 +58,15 @@ La carrocería debe respetar los pasos de rueda y dejar libres las zonas de defe
 
 Usa las imágenes de `referencias/` como guía de estilo.
 
+## Coches completos
+
+Un coche entero (como los ocho de `public/autos`) sigue otro camino, porque los GLB de Tripo pesan 4 MB o más y traen ruedas pegadas:
+
+1. `cd tools/autos && npm ci`
+2. Pon el GLB con el nombre del `id` en una carpeta y agrega ese `id` a la tabla `A` de `convierte.mjs`: largo en metros, color de pintura original, cajas de luces, altura de placa y zonas con emblemas que haya que borrar.
+3. `node convierte.mjs /ruta/a/la/carpeta`. Separa las ruedas, simplifica en tres niveles, crea la máscara de pintura, luces y vidrio, y escribe `public/autos`.
+4. Agrega la pieza `auto_<id>` a `src/tuning/catalog.json`, con `slot` `carroceria` y `modelo` igual al `id`.
+
 ## Escenario
 
 El cargador actual solo cubre piezas de coche. Personas, grúas, palmeras y contenedores siguen siendo procedurales; pasarlos a GLB pide código nuevo.

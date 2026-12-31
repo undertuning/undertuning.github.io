@@ -9,7 +9,7 @@ interface Suelto { o: Object3D; vx: number; vy: number; vz: number; wx: number; 
 /** Humo en bocanadas facetadas, chispas, marcas de llanta y piezas sueltas. Todo instanciado. */
 export class Efectos {
   group = new Group(); private hm: InstancedMesh; private sm: InstancedMesh; private h: Humo[] = []; private s: Chispa[] = []; private sueltos: Suelto[] = [];
-  private o = new Object3D(); private col = new Color(); private q = new Quaternion(); private up = new Vector3(0, 0, 1); private v = new Vector3(); private m = new Matrix4();
+  private o = new Object3D(); private col = new Color(); private q = new Quaternion(); private up = new Vector3(0, 0, 1); private v = new Vector3(); private m = new Matrix4(); private pv = new Vector3(); private ps = new Vector3();
   private marcas: Mesh; private mp: Float32Array; private mc: Float32Array; private mi = 0; private NM = 420; private ult = new Map<number, [number, number, number]>(); factor = 1;
   constructor(noche: boolean) {
     const g = new IcosahedronGeometry(1, 1), P = g.getAttribute('position'); for (let i = 0; i < P.count; i++) { const k = 1 + (Math.sin(P.getX(i) * 12.3 + P.getY(i) * 31.7 + P.getZ(i) * 17.1) * 0.5) * 0.16; P.setXYZ(i, P.getX(i) * k, P.getY(i) * k, P.getZ(i) * k); }
@@ -30,14 +30,17 @@ export class Efectos {
     const p = this.ult.get(id); if (!p || a < 0.05) { if (a >= 0.05) this.ult.set(id, [x, y, z]); else this.ult.delete(id); return; }
     const dx = x - p[0], dz = z - p[2], l = Math.hypot(dx, dz); if (l < 0.45) return; this.ult.set(id, [x, y, z]); if (l > 5) return; const nx = (-dz / l) * 0.11, nz = (dx / l) * 0.11, k = this.mi++ % this.NM; void yaw;
     const A = [p[0] - nx, p[1] + 0.035, p[2] - nz], B = [p[0] + nx, p[1] + 0.035, p[2] + nz], C = [x + nx, y + 0.035, z + nz], D = [x - nx, y + 0.035, z - nz]; this.mp.set([...A, ...B, ...C, ...A, ...C, ...D], k * 18); for (let i = 0; i < 6; i++) this.mc.set([1, 1, 1, a * 0.72], k * 24 + i * 4);
-    this.marcas.geometry.getAttribute('position').needsUpdate = true; this.marcas.geometry.getAttribute('color').needsUpdate = true;
+    const P = this.marcas.geometry.getAttribute('position') as BufferAttribute, K = this.marcas.geometry.getAttribute('color') as BufferAttribute; P.addUpdateRange(k * 18, 18); K.addUpdateRange(k * 24, 24); P.needsUpdate = K.needsUpdate = true;
   }
+  /** Fuerza una instancia de cada efecto para que su shader se compile en la carga. */
+  muestra(on: boolean) { for (const m of [this.hm, this.sm]) { if (on) m.setMatrixAt(0, this.m.makeTranslation(0, -80, 0)); m.count = on ? 1 : 0; m.instanceMatrix.needsUpdate = true; } }
   update(dt: number) {
+    if (!this.h.length && !this.s.length && !this.sueltos.length) { this.hm.count = this.sm.count = 0; return; }
     let n = 0; this.h = this.h.filter((p) => (p.t += dt) < p.T);
     for (const p of this.h) { const t = p.t / p.T, s = (p.s0 + (p.s1 - p.s0) * Math.sqrt(t)) * (t > 0.7 ? (1 - t) / 0.3 : 1); p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vx *= 1 - 2 * dt; p.vz *= 1 - 2 * dt; this.o.position.set(p.x, p.y + s * 0.6, p.z); this.o.rotation.set(p.rx + t, p.ry + t * 0.7, 0); this.o.scale.setScalar(Math.max(0.001, s)); this.o.updateMatrix(); this.hm.setMatrixAt(n, this.o.matrix); this.hm.setColorAt(n, this.col.setRGB(p.c, p.c * 0.97, p.c * 1.02)); n++; }
     this.hm.count = n; this.hm.instanceMatrix.needsUpdate = true; if (this.hm.instanceColor) this.hm.instanceColor.needsUpdate = true;
     n = 0; this.s = this.s.filter((p) => (p.t += dt) < p.T);
-    for (const p of this.s) { p.vy -= 14 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (p.y < p.piso) { p.y = p.piso; p.vy *= -0.4; } const v = this.v.set(p.vx, p.vy, p.vz), l = v.length() || 1, k = 1 - p.t / p.T; this.q.setFromUnitVectors(this.up, v.multiplyScalar(1 / l)); this.m.compose(new Vector3(p.x, p.y, p.z), this.q, new Vector3(0.035, 0.035, Math.min(0.75, 0.08 + l * 0.05))); this.sm.setMatrixAt(n, this.m); this.sm.setColorAt(n, this.col.setRGB(1, 0.32 + 0.5 * k, 0.05 + 0.35 * k * k)); n++; }
+    for (const p of this.s) { p.vy -= 14 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (p.y < p.piso) { p.y = p.piso; p.vy *= -0.4; } const v = this.v.set(p.vx, p.vy, p.vz), l = v.length() || 1, k = 1 - p.t / p.T; this.q.setFromUnitVectors(this.up, v.multiplyScalar(1 / l)); this.m.compose(this.pv.set(p.x, p.y, p.z), this.q, this.ps.set(0.035, 0.035, Math.min(0.75, 0.08 + l * 0.05))); this.sm.setMatrixAt(n, this.m); this.sm.setColorAt(n, this.col.setRGB(1, 0.32 + 0.5 * k, 0.05 + 0.35 * k * k)); n++; }
     this.sm.count = n; this.sm.instanceMatrix.needsUpdate = true; if (this.sm.instanceColor) this.sm.instanceColor.needsUpdate = true;
     this.sueltos = this.sueltos.filter((p) => { p.t += dt; p.vy -= 13 * dt; p.o.position.x += p.vx * dt; p.o.position.y += p.vy * dt; p.o.position.z += p.vz * dt; p.o.rotation.x += p.wx * dt; p.o.rotation.y += p.wy * dt; p.o.rotation.z += p.wz * dt; if (p.o.position.y < p.piso) { p.o.position.y = p.piso; if (p.vy < -1.5) p.vy *= -0.35; else p.vy = 0; const k = Math.exp(-5 * dt); p.vx *= k; p.vz *= k; p.wx *= k; p.wy *= k; p.wz *= k; } if (p.t > p.vida) { this.group.remove(p.o); return false; } return true; });
     void Euler;

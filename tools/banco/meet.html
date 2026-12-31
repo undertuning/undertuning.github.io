@@ -1,4 +1,4 @@
-<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#222}canvas{display:block}</style><script type="module">
+<!doctype html><meta charset="utf-8"><base href="/"><style>body{margin:0;background:#222}canvas{display:block}</style><script type="module">
 import * as T from 'three'; import { LobbyScene } from '/src/modes/lobbyScene.ts'; import { GarageScene } from '/src/tuning/garageScene.ts'; import { setupAleatorio } from '/src/tuning/setup.ts'; import { entorno, LucesCoche } from '/src/game/envmap.ts';
 const q=new URLSearchParams(location.search), N=(k,d)=>+(q.get(k)??d); const r=new T.WebGLRenderer({antialias:true}); r.setSize(innerWidth,innerHeight); document.body.append(r.domElement); const s=new T.Scene();
 const cam=new T.PerspectiveCamera(N('fov',50),innerWidth/innerHeight,.3,2600); const t0=performance.now();

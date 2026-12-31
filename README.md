@@ -1,6 +1,8 @@
 # UNDERTUNING
 
-Rally callejero con tuning profundo. Se juega gratis en el navegador del teléfono, sin instalar y sin registro. Vite, TypeScript y Three.js. Todo el arte es procedural: el build completo pesa alrededor de 1 MB.
+Rally callejero con tuning profundo. Se juega gratis en el navegador del teléfono, sin instalar y sin registro. Vite, TypeScript y Three.js. El escenario es procedural y hay ocho coches modelados. El build completo pesa unos 3 MB y el juego abre sin esperar a los coches: se guardan en segundo plano.
+
+**Jugar: <https://undertuning.github.io/>**
 
 ## Correrlo en tu computadora
 
@@ -19,6 +21,7 @@ Abre `http://localhost:5173`. La terminal también muestra una dirección `Netwo
 | `npm run build` | Genera `dist/`, lo que se publica |
 | `npm run preview` | Sirve `dist/` en `http://localhost:4173` |
 | `npm run verificar` | Prueba el juego en Chrome. Usa otra terminal con `npm run dev` abierto |
+| `npm run tirones` | Mide el trabajo por cuadro con el procesador frenado 6 veces y cuenta picos. También con `npm run dev` abierto |
 | `npm run capturas` | Rehace `docs/capturas/`. También necesita `npm run dev` abierto |
 
 ## Publicarlo en GitHub Pages
@@ -55,7 +58,11 @@ El nombre del repositorio puede ser cualquiera, porque las rutas son relativas.
 | Freno de mano | Derrape | Espacio |
 | Pausa, rescate, mirar atrás | Botón de pausa | Esc, R, C |
 
-Agrega `?fps=1` al link para ver cuadros por segundo en tu teléfono.
+Agrega `?fps=1` al link para ver en tu teléfono los cuadros por segundo, el objetivo, los tirones y el nivel gráfico.
+
+## Rendimiento
+
+En **Ajustes > Gráficos**, *Automático* elige un nivel (ligero, medio o alto) según el teléfono y lo corrige con lo que mide en carrera. Si aun así no llega a 60, fija 30 parejos. El nivel solo cambia el dibujo: la física y los tiempos son los mismos.
 
 ## Agregar piezas
 
@@ -69,6 +76,7 @@ Una pieza nueva es un objeto en `src/tuning/catalog.json`: `id`, `nombre`, `slot
 | `src/car` | Carrocería, piezas, física, daño, cargador GLB, autos civiles |
 | `src/tuning` | Catálogo, configuración del coche, escena del garaje |
 | `src/track` | Puente, ciudad, tráfico, cielo y mar, tramo diario |
+| `tools/autos` | Convierte los GLB grandes de los coches al formato ligero de `public/autos` |
 | `src/modes` | Carrera, bots, fantasma, racha, meet |
 | `src/services` | Contratos de multijugador, ranking y derechos, con versión local |
 | `src/ui` | Menús, HUD, estilos |

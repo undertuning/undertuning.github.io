@@ -1,4 +1,4 @@
-import { Color, DoubleSide, MeshStandardMaterial, Vector3 } from 'three';
+import { Color, DoubleSide, FrontSide, Material, MeshLambertMaterial, MeshStandardMaterial, Texture, Vector3, Vector4 } from 'three';
 
 export interface CarUniforms {
   uPaint: { value: Color }; uVinylCol: { value: Color }; uRim: { value: Color }; uFlip: { value: Color };
@@ -17,44 +17,53 @@ float vinylMask(vec3 p, int k){
   return clamp(r, 0.0, 1.0);
 }`;
 
-/** Un solo material por coche: pintura, vinil, fibra de carbono, rines, metal y rayones. */
-export function carMaterial(u: CarUniforms): MeshStandardMaterial {
-  const m = new MeshStandardMaterial({ vertexColors: true, flatShading: true, side: DoubleSide, metalness: 0.4, roughness: 0.4 });
+const RAYON = /* glsl */ `
+float rayon(vec3 p, float d){ vec2 sc = vec2((p.z + p.x) * 5.0 + p.y * 3.1, (p.y - p.z * 0.16 + p.x * 0.22) * 58.0);
+  vec2 sd = floor(vec2(sc.x + fract(sin(floor(sc.y) * 91.7) * 437.5) * 3.0, sc.y)); return step(1.0 - d * 0.34, fract(sin(dot(sd, vec2(12.98, 78.23))) * 43758.5)); }
+// reflejo de cielo y paneles sin textura de entorno: lo usan los coches rivales y el modo ligero
+vec3 brillo(vec3 V, vec3 N){ vec3 R = reflect(-V, N); float fr = 0.06 + 0.5 * pow(1.0 - max(dot(V, N), 0.0), 3.0); float up = smoothstep(-0.1, 0.7, R.y); return (mix(uSuelo, uCielo, up) + uCielo * smoothstep(0.72, 0.86, R.y) * 0.9) * fr; }`;
+export const reflejo = { uCielo: { value: new Color(0.35, 0.3, 0.55) }, uSuelo: { value: new Color(0.06, 0.04, 0.08) } };
+
+export interface ModeloUniforms { uMapa: { value: Texture | null }; uMasc: { value: Texture | null }; uFabrica: { value: number }; uLumRef: { value: number }; uVidrio: { value: Vector4 }; uFoco: { value: Vector4 }; uLuzD: { value: Color }; uLuzT: { value: Color }; uFreno: { value: number } }
+
+/**
+ * Un solo material por coche: pintura, vinil, fibra, rines, metal y rayones.
+ * ligero = Lambert con reflejo simulado (rivales y teléfonos modestos); mu = coche con textura propia.
+ */
+export function carMaterial(u: CarUniforms, ligero = false, mu?: ModeloUniforms): Material {
+  const m = ligero ? new MeshLambertMaterial({ vertexColors: !mu, flatShading: true, side: mu ? FrontSide : DoubleSide }) : new MeshStandardMaterial({ vertexColors: !mu, flatShading: true, side: mu ? FrontSide : DoubleSide, metalness: 0.4, roughness: 0.4 });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 uvl; varying vec2 vMk; varying vec3 vLoc;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMk = uvl.zw; vLoc = position;');
+    Object.assign(s.uniforms, u, reflejo, mu ?? {});
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 uvl; varying vec4 vMk; varying vec3 vLoc;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMk = uvl; vLoc = position;');
+    const color = mu ? /* glsl */ `
+        vec3 tx = texture2D(uMapa, vMk.xy).rgb, mk = smoothstep(0.3, 0.62, texture2D(uMasc, vMk.xy).rgb) * vMk.z; gP = mk.r; gV = mk.b; gScr = 0.0; float lr = dot(tx, vec3(0.3, 0.59, 0.11)) / uLumRef;
+        vec3 pc = mix(uPaint * clamp(mix(1.0, lr, 0.65), 0.35, 1.5), tx, uFabrica); pc = mix(pc, uVinylCol * clamp(lr, 0.5, 1.2), vinylMask(vLoc, uVinyl)); diffuseColor.rgb = mix(tx, pc, gP);
+        diffuseColor.rgb = mix(diffuseColor.rgb, uVidrio.rgb, gV * uVidrio.a);
+        float lado = vLoc.x > 0.0 ? 1.0 : 0.0; float vivo = vLoc.z > 0.0 ? mix(uFoco.y, uFoco.x, lado) : mix(uFoco.w, uFoco.z, lado); gL = mk.g * vivo; diffuseColor.rgb *= 1.0 - 0.75 * mk.g * (1.0 - vivo);
+        if (vMk.w > 0.01) { gScr = rayon(vLoc, vMk.w) * gP; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.29, 0.29), gScr * 0.75) * (1.0 - 0.35 * vMk.w); }` : /* glsl */ `
+        vec3 vc = pow(vColor.rgb, vec3(2.2)); gMk = floor(vMk.z + 0.5); gScr = 0.0; gV = 0.0; gL = 0.0; gP = gMk > 0.5 && gMk < 1.5 ? 1.0 : 0.0;
+        if (gMk < 0.5) diffuseColor.rgb = vc;
+        else if (gMk < 1.5) diffuseColor.rgb = vc * mix(uPaint, uVinylCol, vinylMask(vLoc, uVinyl));
+        else if (gMk < 2.5) {
+          vec2 q = vLoc.xz * 34.0 + vLoc.y * 20.0; vec2 c = floor(q); float tw = mod(c.x + c.y, 2.0); float aa = clamp(1.0 - fwidth(q.x + q.y) * 0.9, 0.0, 1.0); float th = mix(fract(q.x), fract(q.y), tw);
+          diffuseColor.rgb = vec3(0.012, 0.012, 0.015) + vec3(0.075, 0.078, 0.088) * mix(0.4, tw * 0.6 + th * 0.35, aa);
+        } else if (gMk < 3.5) diffuseColor.rgb = vc * uRim; else diffuseColor.rgb = vc;
+        if (vMk.w > 0.01) { gScr = rayon(vLoc, vMk.w) * step(gMk, 2.5) * step(0.5, gMk); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.29, 0.29), gScr * 0.75) * (1.0 - 0.35 * vMk.w); }`;
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec2 vMk; varying vec3 vLoc; uniform vec3 uPaint, uVinylCol, uRim, uFlip, uPaintKind; uniform int uVinyl; float gMk, gScr;
-${VINYL}`)
-      .replace('#include <color_fragment>', /* glsl */ `
-        vec3 vc = pow(vColor.rgb, vec3(2.2)); gMk = floor(vMk.x + 0.5); gScr = 0.0;
-        if (gMk < 0.5) diffuseColor.rgb = vc;
-        else if (gMk < 1.5) {
-          vec3 pc = mix(uPaint, uVinylCol, vinylMask(vLoc, uVinyl));
-          diffuseColor.rgb = vc * pc;
-        } else if (gMk < 2.5) {
-          vec2 q = vLoc.xz * 34.0 + vLoc.y * 20.0; vec2 c = floor(q); float tw = mod(c.x + c.y, 2.0);
-          float aa = clamp(1.0 - fwidth(q.x + q.y) * 0.9, 0.0, 1.0);
-          float th = mix(fract(q.x), fract(q.y), tw);
-          diffuseColor.rgb = vec3(0.012, 0.012, 0.015) + vec3(0.075, 0.078, 0.088) * mix(0.4, tw * 0.6 + th * 0.35, aa);
-        } else if (gMk < 3.5) diffuseColor.rgb = vc * uRim;
-        else diffuseColor.rgb = vc;
-        if (vMk.y > 0.01) {
-          vec2 sc = vec2((vLoc.z + vLoc.x) * 5.0 + vLoc.y * 3.1, (vLoc.y * 1.0 - vLoc.z * 0.16 + vLoc.x * 0.22) * 58.0);
-          vec2 sd = floor(vec2(sc.x + fract(sin(floor(sc.y) * 91.7) * 437.5) * 3.0, sc.y)); // rayones largos, inclinados y desfasados
-          float n1 = fract(sin(dot(sd, vec2(12.98, 78.23))) * 43758.5);
-          gScr = step(1.0 - vMk.y * 0.34, n1) * step(gMk, 2.5) * step(0.5, gMk);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.29, 0.29), gScr * 0.75) * (1.0 - 0.35 * vMk.y);
-        }`)
-      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = gMk < 0.5 ? 0.75 : gMk < 1.5 ? mix(uPaintKind.y, 0.7, gScr) : gMk < 2.5 ? 0.28 : gMk < 3.5 ? 0.38 : 0.35;`)
-      .replace('#include <metalnessmap_fragment>', `float metalnessFactor = gMk < 0.5 ? 0.0 : gMk < 1.5 ? uPaintKind.x : gMk < 2.5 ? 0.35 : gMk < 3.5 ? 0.55 : 0.8;`)
-      .replace('#include <lights_physical_fragment>', `
-        if (gMk > 0.5 && gMk < 1.5) { float fr = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 2.0); diffuseColor.rgb = mix(diffuseColor.rgb, uFlip, fr * uPaintKind.z); }
-        #include <lights_physical_fragment>`);
+varying vec4 vMk; varying vec3 vLoc; uniform vec3 uPaint, uVinylCol, uRim, uFlip, uPaintKind, uCielo, uSuelo; uniform int uVinyl; float gMk, gScr, gP, gV, gL;
+${mu ? 'uniform sampler2D uMapa, uMasc; uniform float uFabrica, uLumRef, uFreno; uniform vec4 uVidrio, uFoco; uniform vec3 uLuzD, uLuzT;' : ''}
+${VINYL}${RAYON}`)
+      .replace('#include <color_fragment>', color)
+      .replace('#include <emissivemap_fragment>', mu ? 'totalEmissiveRadiance += gL * (vLoc.z > 0.0 ? uLuzD * 1.15 : uLuzT * uFreno);' : '')
+      .replace('#include <roughnessmap_fragment>', mu ? 'float roughnessFactor = mix(mix(0.62, mix(uPaintKind.y, 0.7, gScr), gP), 0.1, gV);' : 'float roughnessFactor = gMk < 0.5 ? 0.75 : gMk < 1.5 ? mix(uPaintKind.y, 0.7, gScr) : gMk < 2.5 ? 0.28 : gMk < 3.5 ? 0.38 : 0.35;')
+      .replace('#include <metalnessmap_fragment>', mu ? 'float metalnessFactor = mix(0.12, uPaintKind.x, gP) * (1.0 - gV);' : 'float metalnessFactor = gMk < 0.5 ? 0.0 : gMk < 1.5 ? uPaintKind.x : gMk < 2.5 ? 0.35 : gMk < 3.5 ? 0.55 : 0.8;')
+      .replace(ligero ? '#include <lights_lambert_fragment>' : '#include <lights_physical_fragment>', `
+        if (gP > 0.5) { float fr = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 2.0); diffuseColor.rgb = mix(diffuseColor.rgb, uFlip, fr * uPaintKind.z); }
+        ${ligero ? '#include <lights_lambert_fragment>' : '#include <lights_physical_fragment>'}`)
+      .replace('#include <opaque_fragment>', `${ligero ? `{ vec3 vN = normalize((vec4(normal, 0.0) * viewMatrix).xyz), vV = normalize((vec4(normalize(vViewPosition), 0.0) * viewMatrix).xyz); outgoingLight += brillo(vV, vN) * (${mu ? 'max(gP, gV * 1.5) + 0.15' : 'gMk < 0.5 ? 0.15 : 1.0'}) * (1.0 - gScr); }` : ''}
+        #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'undertuning-car-1';
+  m.customProgramCacheKey = () => `undertuning-car-2-${ligero ? 'l' : 's'}-${mu ? 'm' : 'p'}`;
   return m;
 }

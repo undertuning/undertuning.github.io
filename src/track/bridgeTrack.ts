@@ -26,10 +26,16 @@ export function caminoPuente(): Camino {
   return (cam = new Camino(B.PASO, pts));
 }
 
+/** El puente se arma con módulos iguales de 96 m: la tarjeta gráfica repite cinco piezas y solo las dobla. */
+export const MODULO = 96;
+export type Tipo = 'recto' | 'abre' | 'cierra' | 'bahia1' | 'bahia2' | 'bahia3';
+export const tipoModulo = (k: number): Tipo => { if (k < 6) return 'recto'; const a = k % 14, b = k % 42; return a === 7 ? 'abre' : a === 8 ? 'cierra' : b === 30 ? 'bahia1' : b === 31 ? 'bahia2' : b === 32 ? 'bahia3' : 'recto'; };
+const tipoEn = (s: number) => tipoModulo(Math.floor(s / MODULO));
 /** Aperturas del camellón: ahí puedes cruzar al sentido contrario para puntos de estilo. */
-export const enApertura = (s: number) => { const m = ((s - 700) % 1300 + 1300) % 1300; return s > 600 && m < 170; };
-/** Bahía de pits: el acotamiento derecho se ensancha. */
-export const bahia = (s: number) => { const m = ((s - 2900) % 3600 + 3600) % 3600; return s < 2700 ? 0 : smooth(0, 45, m) * (1 - smooth(165, 210, m)); };
+export const enApertura = (s: number) => { const t = tipoEn(s); return t === 'abre' || t === 'cierra'; };
+/** Bahía de pits: el acotamiento derecho se ensancha. m = avance dentro del módulo. */
+export const anchoBahia = (t: Tipo, m: number) => (t === 'bahia1' ? smooth(8, 88, m) : t === 'bahia2' ? 1 : t === 'bahia3' ? 1 - smooth(8, 88, m) : 0);
+export const bahia = (s: number) => { const k = Math.floor(s / MODULO); return anchoBahia(tipoModulo(k), s - k * MODULO); };
 
 export class BridgeTrack implements Track {
   id = 'puente' as const; nombre = 'Puente Infinito'; camino = caminoPuente(); rutas: Ruta[]; checkpoints: number[];
