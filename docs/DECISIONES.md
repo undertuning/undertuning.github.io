@@ -37,6 +37,11 @@
 - **Vida del coche.** Va de 100 a 0 y es igual para todos, bots incluidos. Bajo 65 humea; bajo 35 el humo es negro y el motor pierde 12 % de fuerza; bajo 20 se incendia y el fuego lo consume en unos 20 segundos. En 0 se queda parado y pierdes. Los pits apagan el fuego y dejan el motor en 70. Cada carrera empieza sana.
 - **Choques.** Impulso de cuerpo rígido: pegar fuera del centro reparte el golpe entre frenar y girar, a más velocidad rebota menos, y un golpe fuerte deja las llantas patinando hasta un segundo.
 - **Cada coche tiene carácter.** Punta, aceleración, frenos, agarre y derrape cambian por coche (`src/car/especificaciones.ts`). Todos son gratis y una prueba vigila que, sumando las dos pistas, ninguno se aleje más de 2 % de otro. Las piezas y los packs siguen sin cambiar nada. Los números del garaje se miden con la física de la carrera.
+- **Peso al manejar.** Las llantas agarran de forma más gradual que en la versión anterior, frenar carga el eje delantero y ayuda a meter la nariz, y acelerar abre la curva. Los valores salieron de comparar diez variantes en diez carreras completas cada una; con los elegidos los bots llegaron a la meta 40 de 40 veces.
+- **Lo que solo se ve.** El balanceo de la carrocería, los baches, la inclinación de la cámara, el polvo que pasa a los lados y el desenfoque no tocan la simulación ni los tiempos.
+- **Saltos.** Cada esquina del coche cae por su cuenta y el piso la detiene; en el aire la nariz sigue la trayectoria.
+- **Salida.** Todos arrancan en una sola línea. Antes de la cuenta, la cámara presenta coche por coche; se salta tocando la pantalla.
+- **Medidas y motor.** Diámetro, offset, altura, camber y tipo de motor cambian apariencia y sonido, nunca los números del coche.
 - **Botones.** Un dedo oprime todos los botones que toca, así que Freno y Derrape se pueden usar juntos.
 - **Reto por WhatsApp.** Quitado por ahora a petición. `leeReto` sigue en `src/track/daily.ts` para cuando vuelva.
 - **Vidrios.** Cada parche quita 55 % a la llanta que lo pisa. Dos en la misma rueda la ponchan. Ponchado pierdes agarre y punta, el coche jala y vibra, y puedes seguir.
@@ -55,11 +60,20 @@ Lo que daba tirones era trabajo hecho a media carrera. Ahora se hace en la panta
 - **Niveles.** Alto: reflejos lejanos, vista larga, resolución ×1.75. Medio: reflejos cercanos, ×1.35. Ligero: sin reflejo de fachadas, menos humo, sombreado simple, ×1, sin suavizado de bordes en el siguiente arranque.
 - **Coches.** Tres niveles de detalle (8,000, 3,000 y 1,100 triángulos). Los rivales usan un sombreado más barato que el del jugador.
 - **Golpes.** La abolladura se reparte en pocos cuadros en vez de calcularse de una vez.
+- **Desenfoque.** Copia el cuadro ya dibujado y lo repinta hacia las orillas; el coche y el camino al frente quedan nítidos. Ocho muestras en alto, cinco en medio, apagado en ligero. Se quita en Ajustes y respeta la opción de menos movimiento del teléfono.
 - **HUD.** Los textos y el mapa se refrescan unas 15 veces por segundo.
 
 ## Letras
 
 El logo es un dibujo propio tipo bomba, hecho con `tools/logo/logo.py` a partir de la fuente Modak. Títulos y botones usan Knewave, las firmas Sedgwick Ave Display y los datos Barlow Condensed. Todas tienen licencia SIL Open Font License.
+
+## Sonido
+
+La música son tres vueltas propias, compuestas con `tools/musica/compon.ts` y grabadas con `tools/musica/graba.mjs` (cerca de 1 MB en total; cada una baja cuando hace falta). Motores, golpes y demás efectos se sintetizan en `src/game/audio.ts`, sin archivos.
+
+## Ranking mundial
+
+`servidor/ranking.sql` crea las tablas y funciones en Supabase, y `src/services/nube.config.ts` lleva la dirección y la clave pública. Vacío, el juego usa solo el ranking del teléfono. Las tablas están cerradas: se entra solo por funciones que limitan envíos y rechazan tiempos imposibles. Aun así, los tiempos se calculan en el teléfono, así que un tramposo con conocimientos podría mandar uno falso pero creíble.
 
 ## Conectar un backend
 

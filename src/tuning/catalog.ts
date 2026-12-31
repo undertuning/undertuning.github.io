@@ -2,10 +2,15 @@ import raw from './catalog.json';
 
 export const SLOTS = [
   'carroceria', 'pintura', 'vinil', 'defensaDelantera', 'defensaTrasera', 'faldones', 'cofre', 'spoiler', 'espejos', 'rines', 'colorRines',
-  'llantas', 'focosDelanteros', 'focosTraseros', 'tinteFocos', 'tinteTraseros', 'vidrios', 'escape', 'neon', 'matricula',
+  'llantas', 'focosDelanteros', 'focosTraseros', 'tinteFocos', 'tinteTraseros', 'vidrios', 'escape', 'neon', 'matricula', 'motor', 'flama',
 ] as const;
 export type Slot = (typeof SLOTS)[number];
-export const CATEGORIAS = ['Coche', 'Pintura', 'Vinilos', 'Rines', 'Llantas', 'Defensas', 'Spoilers', 'Cofres', 'Fibra de carbono', 'Vidrios', 'Focos', 'Neón', 'Matrícula'] as const;
+export const CATEGORIAS = ['Coche', 'Pintura', 'Vinilos', 'Rines', 'Llantas', 'Ajuste', 'Motor', 'Escape', 'Llamas', 'Defensas', 'Spoilers', 'Cofres', 'Fibra de carbono', 'Vidrios', 'Focos', 'Neón', 'Matrícula'] as const;
+/** Secciones del garaje, cada una con su ícono. `Ajuste` son los controles de rin y suspensión, no piezas. */
+export const SECCIONES: { id: string; icono: string; cats: (typeof CATEGORIAS)[number][] }[] = [
+  { id: 'Coche', icono: 'coche', cats: ['Coche'] }, { id: 'Rines', icono: 'rin', cats: ['Rines', 'Llantas', 'Ajuste'] }, { id: 'Motor', icono: 'motor', cats: ['Motor', 'Escape', 'Llamas'] },
+  { id: 'Kit', icono: 'kit', cats: ['Defensas', 'Spoilers', 'Cofres', 'Fibra de carbono'] }, { id: 'Pintura', icono: 'pintura', cats: ['Pintura', 'Vinilos'] }, { id: 'Luces', icono: 'luz', cats: ['Focos', 'Neón'] }, { id: 'Detalles', icono: 'detalle', cats: ['Vidrios', 'Matrícula'] },
+];
 export type Origen = 'gratis' | 'racha' | 'pack';
 
 export interface Pieza {

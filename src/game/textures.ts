@@ -140,7 +140,7 @@ export function groundTexture(size = 512): Texture {
   return t;
 }
 
-export function glowTexture(kind: 'round' | 'cone' | 'under' | 'beam' | 'shadow'): Texture {
+export function glowTexture(kind: 'round' | 'cone' | 'under' | 'beam' | 'shadow' | 'pisa'): Texture {
   const S = 128, [c, x] = cv(S), im = x.createImageData(S, S);
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
     const u = (i + 0.5) / S * 2 - 1, v = (j + 0.5) / S * 2 - 1; let a = 0;
@@ -148,8 +148,10 @@ export function glowTexture(kind: 'round' | 'cone' | 'under' | 'beam' | 'shadow'
     if (kind === 'cone') { const t = (v + 1) / 2, w = 0.12 + t * 0.85; a = Math.max(0, 1 - Math.abs(u) / w) * (1 - t) ** 1.4 * 0.8; }
     if (kind === 'under' || kind === 'shadow') { // rectángulo redondeado difuminado, del tamaño del coche
       const d = Math.hypot(Math.max(0, Math.abs(u) - 0.42), Math.max(0, Math.abs(v) - 0.52)); a = Math.max(0, 1 - d / 0.5);
-      a = kind === 'shadow' ? Math.min(1, a * 1.7) * 0.9 : Math.pow(a, 2.4) * 0.85;
+      if (kind === 'shadow') a = Math.min(1, a * 1.7) * 0.86;
+      else { const q = Math.hypot(Math.max(0, Math.abs(u) - 0.2) / 0.8, Math.max(0, Math.abs(v) - 0.34) / 0.66), t = Math.max(0, 1 - q); a = t * t * (3 - 2 * t) * 0.92; } // charco de luz sin borde
     }
+    if (kind === 'pisa') for (const sx of [-0.6, 0.6]) for (const sv of [-0.68, 0.68]) a = Math.max(a, Math.exp(-(((u - sx) / 0.19) ** 2 + ((v - sv) / 0.17) ** 2))); // donde pisa cada llanta
     if (kind === 'beam') { // dos conos de faro que se abren hacia adelante (v = -1 lejos)
       const t = (1 - v) / 2;
       for (const s of [-1, 1]) { const w = 0.1 + t * 0.5, dx = Math.abs(u - s * (0.16 + t * 0.16)) / w; a += Math.max(0, 1 - dx * dx) * Math.min(1, t * 9) * (1 - t) ** 1.3 * 0.75; }

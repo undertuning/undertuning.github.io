@@ -1,6 +1,6 @@
 import {
   BufferAttribute, BufferGeometry, CanvasTexture, Color, DynamicDrawUsage, Euler, Group, InstancedMesh, Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D,
-  PlaneGeometry, Quaternion, SRGBColorSpace, Vector3, Vector4,
+  MeshLambertMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3, Vector4,
 } from 'three';
 import { MeshBuilder, L } from '../game/meshbuilder';
 import { glowMaterial, haloMaterial } from '../game/materials';
@@ -8,7 +8,7 @@ import { hash3 } from '../game/rng';
 import { Setup, modeloDe, piezaDe } from '../tuning/setup';
 import type { Slot } from '../tuning/catalog';
 import { BODIES, TRACK_X, WHEEL_Y, WHEEL_Z } from './bodySpec';
-import { BodyGrid, buildShell, buildWheel, mkOut, SHAPES, Sym } from './shapes';
+import { BodyGrid, buildShell, buildWheel, mkOut, SHAPES } from './shapes';
 import { carMaterial, CarUniforms, ModeloUniforms } from './carMaterial';
 import { geoCuerpo, modelo, Modelo } from './modelos';
 import type { Damage, Dent, Desprendible } from './damage';
@@ -17,6 +17,20 @@ import { clonaGLB, tieneGLB } from './glb';
 const ACABADO: Record<string, [number, number, number]> = { brillante: [0.25, 0.3, 0], metalizado: [0.62, 0.34, 0], mate: [0.1, 0.78, 0], perla: [0.45, 0.28, 0.85] };
 const E = new Euler(), Q = new Quaternion(), QC = new Quaternion(), V = new Vector3(), M0 = new Matrix4(), M1 = new Matrix4(), M2 = new Matrix4();
 const wheelGeo = new Map<string, BufferGeometry>();
+/** Lo más que gira el dibujo de la llanta, en rad/s: más rápido, la pantalla la mostraría quieta o en reversa. */
+const GIRO_MAX = 26;
+/** Cara exterior y radio del rin, medidos en la propia malla: ahí va el disco borroso. */
+const caras = new WeakMap<BufferGeometry, [number, number]>();
+function caraDe(g: BufferGeometry, R: number): [number, number] {
+  let c = caras.get(g); if (!c) { const p = g.getAttribute('position'); let x = 0; for (let i = 0; i < p.count; i++) if (Math.hypot(p.getY(i), p.getZ(i)) < R * 0.62) x = Math.max(x, p.getX(i)); caras.set(g, (c = [x + 0.006, R * 0.71])); } return c;
+}
+/** Rin visto a velocidad: anillos suaves en vez de rayos. */
+function discoGeo(): BufferGeometry {
+  const A: [number, number][] = [[0, 0.5], [0.16, 0.62], [0.24, 0.3], [0.6, 0.36], [0.9, 0.42], [0.95, 0.85], [1, 0.8]], n = 28, p: number[] = [], c: number[] = [];
+  for (let k = 0; k < A.length - 1; k++) for (let i = 0; i < n; i++) { const P = (q: number, j: number) => { const a = ((i + j) / n) * Math.PI * 2; p.push(0, Math.sin(a) * A[q][0], Math.cos(a) * A[q][0]); c.push(A[q][1], A[q][1], A[q][1]); }; P(k, 0); P(k + 1, 1); P(k + 1, 0); if (k) { P(k, 0); P(k, 1); P(k + 1, 1); } }
+  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('color', new BufferAttribute(new Float32Array(c), 3)); g.computeVertexNormals(); return g;
+}
+let discoG: BufferGeometry | null = null;
 
 /** Anclas por slot. Un GLB se cuelga aquí con su propio origen en (0,0,0) del ancla. */
 export const ANCLAS: Partial<Record<Slot, [number, number, number]>> = {
@@ -46,10 +60,10 @@ export class CarModel {
   body = new Group(); // se inclina con la suspensión
   anclas: Partial<Record<Slot, Object3D>> = {};
   /** Las 4 ruedas en un solo dibujo; cada una con su giro y su dirección. */
-  private ruedas!: InstancedMesh; private rx = [TRACK_X, TRACK_X]; private rz: number[] = WHEEL_Z; private ry = WHEEL_Y; private rs = [1, 1]; private cuerpo: Mesh | null = null; private mod: Modelo | undefined; private nivel = -1;
-  private def: Deformable[] = [];
+  private ruedas!: InstancedMesh; private rx = [TRACK_X, TRACK_X]; private rz: number[] = WHEEL_Z; private ry = WHEEL_Y; private rs = [1, 1]; private ruedasT: InstancedMesh | null = null; private cuerpo: Mesh | null = null; private mod: Modelo | undefined; private nivel = -1;
+  private def: Deformable[] = []; private disco!: InstancedMesh; private caraR: [number, number][] = []; private cerca = true;
   private lights!: Mesh; private lightCol!: Float32Array;
-  private halos!: Mesh; private glow!: Mesh; private beam!: Mesh; private shadow!: Mesh;
+  private halos!: Mesh; private glow!: Mesh; private beam!: Mesh; private shadow!: Mesh; private pisa!: Mesh;
   private u: CarUniforms; private mu: ModeloUniforms; private mat: Material; private matM: Material; private glassMat: MeshStandardMaterial;
   private aplicados = 0; private lastVersion = -1; private ultDano: Damage | null = null; private rot = 0; private pieces: Partial<Record<Desprendible, Object3D>> = {};
   private own: { dispose(): void }[] = [];
@@ -59,7 +73,7 @@ export class CarModel {
   constructor(public setup: Setup, private ligero = false) {
     this.u = {
       uPaint: { value: new Color() }, uVinylCol: { value: new Color() }, uRim: { value: new Color() }, uFlip: { value: new Color() },
-      uVinyl: { value: 0 }, uPaintKind: { value: new Vector3(0.3, 0.3, 0) },
+      uNeon: { value: new Color(0) }, uVinyl: { value: 0 }, uPaintKind: { value: new Vector3(0.3, 0.3, 0) },
     };
     this.mu = { uMapa: { value: null }, uMasc: { value: null }, uFabrica: { value: 1 }, uLumRef: { value: 0.5 }, uVidrio: { value: new Vector4(0, 0, 0, 0.5) }, uFoco: { value: new Vector4(1, 1, 1, 1) }, uLuzD: { value: new Color() }, uLuzT: { value: new Color() }, uFreno: { value: 1 } };
     this.mat = carMaterial(this.u, ligero); this.matM = carMaterial(this.u, ligero, this.mu);
@@ -69,15 +83,16 @@ export class CarModel {
 
   /** Cambiar de pieza reconstruye el coche; cambiar un color solo toca uniforms. */
   apply(s: Setup) {
-    const g3 = (q: Setup) => ['carroceria', 'defensaDelantera', 'defensaTrasera', 'faldones', 'cofre', 'spoiler', 'espejos', 'rines', 'llantas', 'focosDelanteros', 'focosTraseros', 'escape', 'matricula', 'tinteFocos', 'tinteTraseros', 'neon'].map((k) => q.piezas[k as Slot]).join() + q.placa;
+    const g3 = (q: Setup) => ['carroceria', 'defensaDelantera', 'defensaTrasera', 'faldones', 'cofre', 'spoiler', 'espejos', 'rines', 'llantas', 'focosDelanteros', 'focosTraseros', 'escape', 'matricula', 'tinteFocos', 'tinteTraseros', 'neon'].map((k) => q.piezas[k as Slot]).join() + q.placa + q.ajuste.diamD + '/' + q.ajuste.diamT;
     const same = g3(s) === g3(this.setup); this.setup = structuredClone(s);
     if (same) this.colors(); else { this.dispose(); this.build(); }
   }
 
+  private off = [0, 0]; private camber = 0; private baja = 0;
   private colors() {
-    const s = this.setup, p = piezaDe(s, 'pintura'), k = ACABADO[p.acabado ?? 'brillante'];
+    const s = this.setup, A = s.ajuste; this.off = [(20 - A.offD) * 0.0016, (20 - A.offT) * 0.0016]; this.camber = (-A.camber * Math.PI) / 180; this.baja = -A.altura / 1000; const p = piezaDe(s, 'pintura'), k = ACABADO[p.acabado ?? 'brillante'];
     this.u.uPaint.value.set(p.color!); this.u.uFlip.value.set(p.color2 ?? p.color!); this.u.uPaintKind.value.set(...k);
-    this.u.uVinyl.value = piezaDe(s, 'vinil').patron ?? 0; this.u.uVinylCol.value.set(s.vinilColor); this.u.uRim.value.set(piezaDe(s, 'colorRines').color!);
+    this.u.uVinyl.value = piezaDe(s, 'vinil').patron ?? 0; this.u.uVinylCol.value.set(s.vinilColor); this.u.uRim.value.set(piezaDe(s, 'colorRines').color!); this.u.uNeon.value.set(piezaDe(s, 'neon').color!); (this.disco.material as MeshLambertMaterial).color.copy(piezaDe(s, 'rines').fabrica ? new Color(0.5, 0.5, 0.54) : this.u.uRim.value).lerp(new Color(0.3, 0.3, 0.33), 0.25);
     const v = piezaDe(s, 'vidrios'); this.glassMat.color.set(v.color!); this.glassMat.opacity = v.opacidad ?? 0.8;
     if (this.mod) { const o = v.opacidad ?? 0.8, c = new Color(v.color!), f = new Color(this.mod.f.pintura); this.mu.uFabrica.value = p.fabrica ? 1 : 0; this.mu.uLumRef.value = f.r * 0.3 + f.g * 0.59 + f.b * 0.11; this.mu.uVidrio.value.set(c.r, c.g, c.b, 0.25 + o * 0.7); if (p.fabrica) { this.u.uPaint.value.copy(f); this.u.uFlip.value.copy(f); } }
   }
@@ -113,14 +128,8 @@ export class CarModel {
     const lb = main.lights; this.mu.uLuzD.value.set(piezaDe(s, 'tinteFocos').color!); this.mu.uLuzT.value.setRGB(0.9, 0.05, 0.03).multiply(new Color(piezaDe(s, 'tinteTraseros').color!));
     if (F) for (const [i, z] of F.ejes.entries()) lb.box(0, F.radio * 1.42, z, (F.via[i] - F.ancho * 0.45) * 2, F.radio * 1.05, F.radio * 2.0, [0.03, 0.03, 0.035], L.EMIS); // fondo del paso de rueda
     for (let i = 0; i < lb.p.length; i += 3) { const c = lb.p.a[i + 2] > 0 ? tf : tr; lb.c.a[i] *= c.r; lb.c.a[i + 1] *= c.g; lb.c.a[i + 2] *= c.b; }
-    // neón inferior: tubos a los lados y atrás
+    // neón inferior: no se ven tubos, solo su luz en el piso y subiendo por la parte baja de la carrocería (uNeon)
     const nc = new Color(piezaDe(s, 'neon').color!).convertLinearToSRGB(), on = nc.r + nc.g + nc.b > 0.05;
-    if (on) {
-      const S = new Sym(lb), hot: [number, number, number] = [0.35 + nc.r * 0.75, 0.35 + nc.g * 0.75, 0.35 + nc.b * 0.75].map((v) => Math.min(1, v)) as never, nn: [number, number, number] = [nc.r, nc.g, nc.b];
-      S.bar([0.8, 0.105, 0.82], [0.8, 0.105, -0.74], 0.035, hot, L.EMIS); S.bar([0.8, 0.095, 0.86], [0.8, 0.095, -0.78], 0.075, nn, L.EMIS);
-      lb.box(0, 0.12, -2.12, 0.95, 0.03, 0.03, hot, L.EMIS); lb.box(0, 0.115, -2.1, 1.02, 0.05, 0.05, nn, L.EMIS);
-      lb.box(0, 0.1, 1.95, 1.05, 0.03, 0.03, hot, L.EMIS);
-    }
     const lg = geo(lb), src = lg.getAttribute('color'); this.lightCol = new Float32Array(src.count * 3);
     for (let i = 0; i < src.count; i++) { const c = new Color(src.getX(i), src.getY(i), src.getZ(i)).convertSRGBToLinear(); c.toArray(this.lightCol, i * 3); }
     lg.setAttribute('color', new BufferAttribute(this.lightCol.slice(), 3));
@@ -140,27 +149,30 @@ export class CarModel {
     if (F) { p1.position.set(0, F.placa[0], F.placa[1] - 0.012); p1.scale.setScalar(0.92); this.body.add(p1); } else { this.pieces.defensaTrasera?.add(p1); this.pieces.defensaDelantera?.add(p2); }
 
     // ruedas: delantera izq/der, trasera izq/der
-    const fab = !!mod && !!piezaDe(s, 'rines').fabrica; let wm = this.mat, wg: BufferGeometry;
+    const fab = !!mod && !!piezaDe(s, 'rines').fabrica; let wm = this.mat, wg: BufferGeometry, wt: BufferGeometry | null = null;
     if (fab) { wg = mod.rueda[this.ligero ? 1 : 0]; wm = this.matM; } else {
-      const forma = piezaDe(s, 'rines').forma!, key = `${forma === 'fabrica' ? 'seis' : forma}|${piezaDe(s, 'llantas').forma}`; wg = wheelGeo.get(key)!; if (!wg) { wg = geo(buildWheel(...(key.split('|') as [string, string])), true); wheelGeo.set(key, wg); }
+      const forma = piezaDe(s, 'rines').forma!, hace = (d: number) => { const key = `${forma === 'fabrica' ? 'seis' : forma}|${piezaDe(s, 'llantas').forma}|${d}`; let g = wheelGeo.get(key); if (!g) { const [a, b2] = key.split('|'); g = geo(buildWheel(a, b2, d), true); wheelGeo.set(key, g); } return g; }; wg = hace(s.ajuste.diamD); if (s.ajuste.diamT !== s.ajuste.diamD) wt = hace(s.ajuste.diamT);
       if (tieneGLB(s.piezas.rines)) clonaGLB(s.piezas.rines, 'rines', '#fff')!.traverse((o) => { const m = o as Mesh; if (m.isMesh) { wg = m.geometry; wm = m.material as Material; } });
     }
     this.rx = F?.via ?? [TRACK_X, TRACK_X]; this.rz = F?.ejes ?? WHEEL_Z; this.ry = F?.radio ?? WHEEL_Y; this.rs = fab ? [1, 1] : [Math.min(1.12, (F?.ancho ?? 0.25) / 0.25), this.ry / WHEEL_Y];
-    this.ruedas = new InstancedMesh(wg, wm, 4); this.ruedas.name = 'ruedas'; this.ruedas.instanceMatrix.setUsage(DynamicDrawUsage); this.ruedas.frustumCulled = false; this.root.add(this.ruedas);
+    this.ruedas = new InstancedMesh(wg, wm, 4); this.ruedas.name = 'ruedas'; this.ruedas.instanceMatrix.setUsage(DynamicDrawUsage); this.ruedas.frustumCulled = false; this.root.add(this.ruedas); this.ruedasT = null;
+    if (wt) { this.ruedas.count = 2; const t = (this.ruedasT = new InstancedMesh(wt, wm, 2)); t.name = 'ruedasT'; t.instanceMatrix.setUsage(DynamicDrawUsage); t.frustumCulled = false; this.root.add(t); } // dos medidas de rin: un dibujo por eje
 
     // calcomanías de suelo: sombra, neón y faros
     const flat = (tex: string, w: number, l: number, y: number, ro: number) => {
       const g = new PlaneGeometry(w, l); g.rotateX(-Math.PI / 2); const m = glowMaterial(tex); this.own.push(m, g);
       const q = new Mesh(g, m); q.position.y = y; q.renderOrder = ro; this.root.add(q); return q;
     };
-    this.shadow = flat('shadow', 2.9, 6.2, 0.03, 1); const sm = this.shadow.material as MeshBasicMaterial; sm.blending = 1; sm.color.set(0x120a18); sm.opacity = 0.66;
-    this.glow = flat('under', 4.2, 7.4, 0.045, 2); (this.glow.material as MeshBasicMaterial).color.copy(new Color(piezaDe(s, 'neon').color!)); this.glow.visible = on; (this.glow.material as MeshBasicMaterial).opacity = 0.95;
+    this.shadow = flat('shadow', 2.9, 6.2, 0.05, 3); const sm = this.shadow.material as MeshBasicMaterial; sm.blending = 1; sm.color.set(0x120a18); sm.opacity = 0.66;
+    this.pisa = flat('pisa', this.rx[0] / 0.6 * 2, ((this.rz[0] - this.rz[1]) / 0.68), 0.055, 3); this.pisa.position.z = (this.rz[0] + this.rz[1]) / 2; const pm2 = this.pisa.material as MeshBasicMaterial; pm2.blending = 1; pm2.color.set(0x060309); pm2.opacity = 0.85;
+    this.glow = flat('under', 5, 7.8, 0.045, 2); (this.glow.material as MeshBasicMaterial).color.copy(new Color(piezaDe(s, 'neon').color!)); this.glow.visible = on; (this.glow.material as MeshBasicMaterial).opacity = 0.72;
     this.beam = flat('beam', 9, 17, 0.05, 2); this.beam.rotation.y = Math.PI; this.beam.position.z = 10.6; (this.beam.material as MeshBasicMaterial).color.set(piezaDe(s, 'tinteFocos').color!); (this.beam.material as MeshBasicMaterial).opacity = 0.4;
+    const dm = new MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0, depthWrite: false, side: 2 }); this.own.push(dm); this.disco = new InstancedMesh((discoG ??= discoGeo()), dm, 4); this.disco.name = 'disco'; this.disco.frustumCulled = false; this.disco.renderOrder = 2; this.disco.visible = false; this.disco.instanceMatrix.setUsage(DynamicDrawUsage); this.root.add(this.disco); this.caraR = [caraDe(wg, this.ry), caraDe(wt ?? wg, this.ry)];
     this.colors(); this.setNoche(this.noche); this.update(0, 0, 0, [false, false, false, false], 0, 0);
   }
 
   /** Nivel de detalle del cuerpo (0 = completo). Solo cambia qué índices se dibujan: no sube nada a la GPU. */
-  detalle(n: number) { if (!this.mod || !this.cuerpo || n === this.nivel) return; this.nivel = n; this.cuerpo.geometry.setDrawRange(...this.mod.niveles[Math.min(n, this.mod.niveles.length - 1)]); }
+  detalle(n: number) { this.cerca = n < 2; if (!this.mod || !this.cuerpo || n === this.nivel) return; this.nivel = n; this.cuerpo.geometry.setDrawRange(...this.mod.niveles[Math.min(n, this.mod.niveles.length - 1)]); }
 
   /** 1 = noche (faros marcados), 0 = atardecer. */
   setNoche(n: number) { this.noche = n; this.beam.visible = n > 0.1; (this.beam.material as MeshBasicMaterial).opacity = 0.42 * n; }
@@ -168,8 +180,8 @@ export class CarModel {
   /** Sombra larga del atardecer: se estira en contra del sol. */
   /** La sombra y el neón se quedan en el piso cuando el coche vuela: es lo que deja leer la altura. */
   apoya(alt: number, pitch: number, roll: number) {
-    const a = Math.max(0, alt), k = 1 + a * 0.1; this.shadow.position.y = 0.03 - alt; this.glow.position.y = 0.045 - alt; this.beam.position.y = 0.05 - alt; this.shadow.rotation.set(pitch, 0, roll); this.glow.rotation.set(pitch, 0, roll);
-    this.shadow.scale.set(k, 1, this.largoS * k); this.glow.scale.set(k, 1, k); (this.shadow.material as MeshBasicMaterial).opacity = 0.66 / (1 + a * 0.35); (this.glow.material as MeshBasicMaterial).opacity = 0.95 / (1 + a * 0.6);
+    const a = Math.max(0, alt), k = 1 + a * 0.1; this.shadow.position.y = 0.05 - alt; this.pisa.position.y = 0.055 - alt; this.pisa.rotation.set(pitch, 0, roll); (this.pisa.material as MeshBasicMaterial).opacity = 0.85 * Math.max(0, 1 - a * 2.2); this.glow.position.y = 0.045 - alt; this.beam.position.y = 0.05 - alt; this.shadow.rotation.set(pitch, 0, roll); this.glow.rotation.set(pitch, 0, roll);
+    this.shadow.scale.set(k, 1, this.largoS * k); this.glow.scale.set(k, 1, k); (this.shadow.material as MeshBasicMaterial).opacity = 0.66 / (1 + a * 0.35); (this.glow.material as MeshBasicMaterial).opacity = 0.72 / (1 + a * 0.6);
   }
   private largoS = 1;
   sombra(dx: number, dz: number, largo: number) { this.largoS = largo; this.shadow.scale.set(1, 1, largo); this.shadow.position.x = dx; this.shadow.position.z = dz; }
@@ -229,19 +241,22 @@ export class CarModel {
 
   /** steer en rad, v en m/s, tires = ponchada por rueda. */
   update(dt: number, v: number, steer: number, flat: boolean[], roll: number, pitch: number, heave = 0, eje?: { roll: number; pitch: number; y: number; cae: number[] }) {
-    this.rot = (this.rot + (v / this.ry) * dt) % (Math.PI * 200);
+    const wr = v / this.ry; this.rot = (this.rot + Math.max(-GIRO_MAX, Math.min(GIRO_MAX, wr)) * dt) % (Math.PI * 200);
+    const bo = Math.max(0, Math.min(0.82, (Math.abs(wr) - 24) * 0.022)), dm = this.disco.material as MeshLambertMaterial; this.disco.visible = bo > 0.02 && this.cerca; dm.opacity = bo;
     for (let i = 0; i < 4; i++) {
-      const f = flat[i], d = i < 2 ? 0 : 1, izq = i % 2 === 0; E.set(0, (izq ? 0 : Math.PI) + (d ? 0 : steer), 0); Q.setFromEuler(E); E.set((izq ? 1 : -1) * this.rot + (f ? Math.sin(this.rot * 2) * 0.05 : 0), 0, 0); // el giro va primero, la dirección después
-      V.set(izq ? this.rx[d] : -this.rx[d], this.ry * (f ? 0.8 : 1) + (eje ? eje.cae[i] : 0), this.rz[d]); if (eje) { E.set(eje.pitch, 0, eje.roll); QC.setFromEuler(E); V.applyQuaternion(QC); V.y += eje.y; Q.premultiply(QC); } M1.makeRotationFromEuler(E); M0.makeScale(this.rs[0] * (f ? 1.16 : 1), this.rs[1], this.rs[1]); M1.multiply(M0); M0.makeRotationFromQuaternion(Q); if (f) { M2.makeScale(1, 0.84, 1); M0.premultiply(M2); } M0.multiply(M1).setPosition(V); this.ruedas.setMatrixAt(i, M0);
+      const f = flat[i], d = i < 2 ? 0 : 1, izq = i % 2 === 0; E.set(0, (izq ? 0 : Math.PI) + (d ? 0 : steer), 0); Q.setFromEuler(E); if (this.camber) { E.set(0, 0, (izq ? 1 : -1) * this.camber); QC.setFromEuler(E); Q.premultiply(QC); } E.set((izq ? 1 : -1) * this.rot + (f ? Math.sin(this.rot * 2) * 0.05 : 0), 0, 0); M1.makeRotationFromEuler(E); // el giro va primero, la dirección después
+      V.set((izq ? 1 : -1) * (this.rx[d] + this.off[d]), this.ry * (f ? 0.8 : 1) + (eje ? eje.cae[i] : 0), this.rz[d]); if (eje) { E.set(eje.pitch, 0, eje.roll); QC.setFromEuler(E); V.applyQuaternion(QC); V.y += eje.y; Q.premultiply(QC); } M0.makeScale(this.rs[0] * (f ? 1.16 : 1), this.rs[1], this.rs[1]); M1.multiply(M0); M0.makeRotationFromQuaternion(Q); if (f) { M2.makeScale(1, 0.84, 1); M0.premultiply(M2); } M0.multiply(M1).setPosition(V); if (this.ruedasT && d) this.ruedasT.setMatrixAt(i - 2, M0); else this.ruedas.setMatrixAt(i, M0);
+      if (this.disco.visible) { const [cx, cr] = this.caraR[d]; M1.makeScale(1, cr, cr); M1.setPosition(cx * this.rs[0], 0, 0); M0.makeRotationFromQuaternion(Q); if (f) M0.premultiply(M2); M0.setPosition(V).multiply(M1); this.disco.setMatrixAt(i, M0); }
     }
-    this.ruedas.instanceMatrix.needsUpdate = true;
+    this.ruedas.instanceMatrix.needsUpdate = true; if (this.disco.visible) this.disco.instanceMatrix.needsUpdate = true; if (this.ruedasT) this.ruedasT.instanceMatrix.needsUpdate = true;
     const sink = 0.035, r = ((flat[1] ? 1 : 0) + (flat[3] ? 1 : 0) - (flat[0] ? 1 : 0) - (flat[2] ? 1 : 0)) * sink, p = ((flat[0] ? 1 : 0) + (flat[1] ? 1 : 0) - (flat[2] ? 1 : 0) - (flat[3] ? 1 : 0)) * sink * 0.5;
-    this.body.rotation.z = roll + r; this.body.rotation.x = pitch + p; this.body.position.y = heave;
+    this.body.rotation.z = roll + r; this.body.rotation.x = pitch + p; this.body.position.y = heave - this.baja;
   }
   /** Coche translúcido para el fantasma: sin sombra, faros ni choque. */
+  get colorPintura() { return this.u.uPaint.value; }
   fantasma() {
     for (const m of [this.mat, this.matM, this.glassMat]) { m.transparent = true; m.opacity = 0.34; m.depthWrite = false; }
-    const l = this.lights.material as MeshBasicMaterial; l.transparent = true; l.opacity = 0.5; this.shadow.visible = this.beam.visible = false; (this.glow.material as MeshBasicMaterial).opacity = 0.4;
+    const l = this.lights.material as MeshBasicMaterial; l.transparent = true; l.opacity = 0.5; this.shadow.visible = this.pisa.visible = this.beam.visible = false; (this.glow.material as MeshBasicMaterial).opacity = 0.4;
   }
   freno(on: boolean) { const v = on ? 2.4 : 1; if (this.mu.uFreno.value === v) return; this.mu.uFreno.value = v; if (!this.mod) (this.lights.material as MeshBasicMaterial).color.setScalar(on ? 1.25 : 1); }
 

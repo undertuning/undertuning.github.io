@@ -1,7 +1,7 @@
 import { Color, DoubleSide, FrontSide, Material, MeshLambertMaterial, MeshStandardMaterial, Texture, Vector3, Vector4 } from 'three';
 
 export interface CarUniforms {
-  uPaint: { value: Color }; uVinylCol: { value: Color }; uRim: { value: Color }; uFlip: { value: Color };
+  uPaint: { value: Color }; uVinylCol: { value: Color }; uRim: { value: Color }; uNeon: { value: Color }; uFlip: { value: Color };
   uVinyl: { value: number }; uPaintKind: { value: Vector3 }; // metal, rugosidad, perla
 }
 
@@ -34,7 +34,7 @@ export function carMaterial(u: CarUniforms, ligero = false, mu?: ModeloUniforms)
   const m = ligero ? new MeshLambertMaterial({ vertexColors: !mu, flatShading: true, side: mu ? FrontSide : DoubleSide }) : new MeshStandardMaterial({ vertexColors: !mu, flatShading: true, side: mu ? FrontSide : DoubleSide, metalness: 0.4, roughness: 0.4 });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u, reflejo, mu ?? {});
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 uvl; varying vec4 vMk; varying vec3 vLoc;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMk = uvl; vLoc = position;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 uvl; varying vec4 vMk; varying vec3 vLoc; varying float vAlt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMk = uvl; vLoc = position; vAlt = position.y;\n#ifdef USE_INSTANCING\nvAlt = (instanceMatrix * vec4(position, 1.0)).y;\n#endif');
     const color = mu ? /* glsl */ `
         vec3 tx = texture2D(uMapa, vMk.xy).rgb, mk = smoothstep(0.3, 0.62, texture2D(uMasc, vMk.xy).rgb) * vMk.z; gP = mk.r; gV = mk.b; gScr = 0.0; float lr = dot(tx, vec3(0.3, 0.59, 0.11)) / uLumRef;
         vec3 pc = mix(uPaint * clamp(mix(1.0, lr, 0.65), 0.35, 1.5), tx, uFabrica); pc = mix(pc, uVinylCol * clamp(lr, 0.5, 1.2), vinylMask(vLoc, uVinyl)); diffuseColor.rgb = mix(tx, pc, gP);
@@ -51,7 +51,7 @@ export function carMaterial(u: CarUniforms, ligero = false, mu?: ModeloUniforms)
         if (vMk.w > 0.01) { gScr = rayon(vLoc, vMk.w) * step(gMk, 2.5) * step(0.5, gMk); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.29, 0.29), gScr * 0.75) * (1.0 - 0.35 * vMk.w); }`;
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec4 vMk; varying vec3 vLoc; uniform vec3 uPaint, uVinylCol, uRim, uFlip, uPaintKind, uCielo, uSuelo; uniform int uVinyl; float gMk, gScr, gP, gV, gL;
+varying vec4 vMk; varying vec3 vLoc; varying float vAlt; uniform vec3 uPaint, uVinylCol, uRim, uNeon, uFlip, uPaintKind, uCielo, uSuelo; uniform int uVinyl; float gMk, gScr, gP, gV, gL;
 ${mu ? 'uniform sampler2D uMapa, uMasc; uniform float uFabrica, uLumRef, uFreno; uniform vec4 uVidrio, uFoco; uniform vec3 uLuzD, uLuzT;' : ''}
 ${VINYL}${RAYON}`)
       .replace('#include <color_fragment>', color)
@@ -61,9 +61,10 @@ ${VINYL}${RAYON}`)
       .replace(ligero ? '#include <lights_lambert_fragment>' : '#include <lights_physical_fragment>', `
         if (gP > 0.5) { float fr = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 2.0); diffuseColor.rgb = mix(diffuseColor.rgb, uFlip, fr * uPaintKind.z); }
         ${ligero ? '#include <lights_lambert_fragment>' : '#include <lights_physical_fragment>'}`)
-      .replace('#include <opaque_fragment>', `${ligero ? `{ vec3 vN = normalize((vec4(normal, 0.0) * viewMatrix).xyz), vV = normalize((vec4(normalize(vViewPosition), 0.0) * viewMatrix).xyz); outgoingLight += brillo(vV, vN) * (${mu ? 'max(gP, gV * 1.5) + 0.15' : 'gMk < 0.5 ? 0.15 : 1.0'}) * (1.0 - gScr); }` : ''}
+      .replace('#include <opaque_fragment>', `{ float nb = 1.0 - smoothstep(0.08, 0.6, vAlt), ny = (vec4(normal, 0.0) * viewMatrix).y; outgoingLight += uNeon * nb * nb * clamp(0.62 - ny, 0.0, 1.3) * (0.06 + 0.42 * diffuseColor.rgb); }
+        ${ligero ? `{ vec3 vN = normalize((vec4(normal, 0.0) * viewMatrix).xyz), vV = normalize((vec4(normalize(vViewPosition), 0.0) * viewMatrix).xyz); outgoingLight += brillo(vV, vN) * (${mu ? 'max(gP, gV * 1.5) + 0.15' : 'gMk < 0.5 ? 0.15 : 1.0'}) * (1.0 - gScr); }` : ''}
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => `undertuning-car-2-${ligero ? 'l' : 's'}-${mu ? 'm' : 'p'}`;
+  m.customProgramCacheKey = () => `undertuning-car-3-${ligero ? 'l' : 's'}-${mu ? 'm' : 'p'}`;
   return m;
 }

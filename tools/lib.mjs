@@ -1,7 +1,7 @@
 import { chromium } from 'playwright-core';
 import { existsSync } from 'node:fs';
 export const URL0 = process.env.URL0 ?? 'http://localhost:5173/';
-const exe = process.env.CHROME ?? ['/usr/bin/google-chrome', '/usr/bin/chromium', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(existsSync);
+export const exe = process.env.CHROME ?? ['/usr/bin/google-chrome', '/usr/bin/chromium', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(existsSync);
 export async function abre({ movil = true, w = movil ? 390 : 1280, h = movil ? 844 : 720, dpr = 1, q = 'prueba=1', datos } = {}) {
   const gpu = process.env.GPU ? [] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
   const b = await chromium.launch({ executablePath: exe, headless: !process.env.VER, args: [...gpu, '--no-proxy-server', '--autoplay-policy=no-user-gesture-required'] });

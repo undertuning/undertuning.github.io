@@ -397,9 +397,10 @@ function wing(b: MeshBuilder, y: number, z: number, hw: number, ch: number, th: 
 }
 
 // ------------------------------------------------------------------ ruedas (eje X, cara exterior +X)
-export function buildWheel(rim: string, tire: string): MeshBuilder {
+/** diam en pulgadas: la llanta mide siempre lo mismo por fuera; un rin más grande deja menos hule. */
+export function buildWheel(rim: string, tire: string, diam = 17): MeshBuilder {
   const b = new MeshBuilder(); b.jitter = 0.04;
-  const R = WHEEL_R, r = tire === 'perfilBajo' ? 0.262 : tire === 'grueso' ? 0.225 : 0.245, w = 0.125, n = 18;
+  const R = WHEEL_R, r = Math.min(R - 0.026, (tire === 'perfilBajo' ? 0.262 : tire === 'grueso' ? 0.225 : 0.245) + (diam - 17) * 0.0135), w = 0.125, n = 18;
   const C = (k: number, rad: number, x: number): V3 => [x, Math.sin((k / n) * 6.2832) * rad, Math.cos((k / n) * 6.2832) * rad];
   const TR: RGB = [0.075, 0.072, 0.085], TS: RGB = tire === 'letras' ? [0.09, 0.09, 0.1] : [0.095, 0.09, 0.105], X = 0.106;
   for (let k = 0; k < n; k++) {
@@ -427,6 +428,10 @@ export function buildWheel(rim: string, tire: string): MeshBuilder {
     const t = (k / 12) * 6.2832, t2 = ((k + 0.72) / 12) * 6.2832, p = (a: number, q: number, x: number): V3 => [x, Math.sin(a) * q, Math.cos(a) * q];
     b.quad(p(t2, 0.05, hub + 0.02), p(t, 0.05, hub + 0.02), p(t + 0.12, re, out + 0.004), p(t2 + 0.12, re, out + 0.004), W, M.RIM);
   }
+  if (rim === 'siete') for (let k = 0; k < 7; k++) spoke((k / 7) * 6.2832, 0.02, 0.013, 0.03, re, hub, out);
+  if (rim === 'estrella') for (let k = 0; k < 5; k++) { const t = (k / 5) * 6.2832; spoke(t, 0.022, 0.02, 0.03, re * 0.56, hub, hub + 0.012); spoke(t - 0.16, 0.013, 0.013, re * 0.5, re, hub + 0.01, out); spoke(t + 0.16, 0.013, 0.013, re * 0.5, re, hub + 0.01, out); }
+  if (rim === 'hondo') { for (let k = 0; k < 5; k++) spoke((k / 5) * 6.2832, 0.036, 0.03, 0.03, re * 0.74, hub - 0.03, hub - 0.022); for (let k = 0; k < n; k++) b.quad(C(k + 1, re * 0.76, hub - 0.02), C(k, re * 0.76, hub - 0.02), C(k, re * 0.68, hub - 0.026), C(k + 1, re * 0.68, hub - 0.026), W, M.RIM); }
+  if (rim === 'rally') for (let k = 0; k < 9; k++) { const t = (k / 9) * 6.2832; spoke(t, 0.024, 0.058, 0.03, re, hub, out - 0.006); }
   for (let k = 0; k < 6; k++) { // centro
     const p = (a: number, q: number, x: number): V3 => [x, Math.sin(a) * q, Math.cos(a) * q], a = (k / 6) * 6.2832, c = ((k + 1) / 6) * 6.2832;
     b.quad(p(c, 0.05, hub), p(a, 0.05, hub), p(a, 0.036, hub + 0.022), p(c, 0.036, hub + 0.022), W, M.RIM); b.tri(p(c, 0.036, hub + 0.022), p(a, 0.036, hub + 0.022), [hub + 0.022, 0, 0], [0.5, 0.5, 0.5], M.RIM);

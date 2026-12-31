@@ -8,7 +8,7 @@ import type { Track } from '../track/types';
  */
 export const CAR = {
   VMAX: 69, ACEL: 11.5, FRENO: 19, REVERSA: 9, GRAV: 16, LARGO: 2.12, ANCHO: 0.92,
-  AGARRE: 9.5, AGARRE_DRIFT: 2.1, GLAT: 17, MASA: 1,
+  AGARRE: 8, AGARRE_DRIFT: 2.1, GLAT: 17, MASA: 1,
 } as const;
 
 /** Factores sobre CAR. Van con el coche, nunca con una pieza. */
@@ -69,7 +69,7 @@ export class CarSim {
     let vf = this.vx * sn + this.vz * cs; // avance
     let vl = this.vx * cs - this.vz * sn; // lateral hacia +X local (izquierda)
     const np = this.nPonchadas, agarreP = 1 - 0.13 * np, vmax = CAR.VMAX * E.vmax * (1 + 0.05 * this.rebufo) * (1 - 0.09 * np);
-    this.steer = damp(this.steer, clamp(inp.steer, -1, 1), Math.abs(inp.steer) > 0.05 ? 7 : 11, dt);
+    this.steer = damp(this.steer, clamp(inp.steer, -1, 1), Math.abs(inp.steer) > 0.05 ? 7 - Math.min(1, Math.abs(vf) / 60) : 10, dt);
     this.frenando = inp.freno > 0.1 && vf > 0.5;
 
     if (this.suelo && !this.volcado) {
@@ -88,12 +88,13 @@ export class CarSim {
       if (this.derrape && (av < 7 || (!inp.mano && Math.abs(vl) < 1.3 && giro < 0.35) || (!inp.mano && Math.abs(vl) < 0.7))) this.derrape = false;
 
       // giro objetivo limitado por agarre lateral; +steer = derecha (yaw disminuye)
-      const lat = CAR.GLAT * E.agarre * (1 - 0.6 * at) * agarreP * (this.derrape ? 1.5 : 1), rGeom = av / 5.2, rGrip = lat / Math.max(av, 6);
+      // frenar carga el eje delantero y ayuda a meter la nariz; acelerar lo descarga y abre la curva
+      const peso = 1 + clamp(-this.accel * 0.006, -0.055, 0.1), lat = CAR.GLAT * peso * E.agarre * (1 - 0.6 * at) * agarreP * (this.derrape ? 1.5 : 1), rGeom = av / 5.2, rGrip = lat / Math.max(av, 6);
       let w = -this.steer * Math.min(rGeom, rGrip * 1.02, this.derrape ? 2.5 : 1.9) * Math.sign(vf || 1);
       // llanta ponchada: jala hacia su lado (+yaw = izquierda)
       const jala = (this.ponchadas[0] ? 1 : 0) + (this.ponchadas[2] ? 0.6 : 0) - (this.ponchadas[1] ? 1 : 0) - (this.ponchadas[3] ? 0.6 : 0);
       w += jala * 0.085 * Math.min(1, av / 14) * (18 / Math.max(18, av));
-      this.yawRate = damp(this.yawRate, w, (this.derrape ? 5 : 9) * (1 - 0.8 * at), dt);
+      this.yawRate = damp(this.yawRate, w, (this.derrape ? 5 : 8.6 - 1.6 * Math.min(1, av / 55)) * (1 - 0.8 * at), dt);
       const k = this.derrape ? CAR.AGARRE_DRIFT / E.derrape + (inp.mano ? -0.7 : inp.gas ? 0 : 1.2) : CAR.AGARRE * (1 - 0.72 * at) * agarreP, vl0 = vl;
       vl *= Math.exp(-k * dt);
       if (this.derrape) vf += Math.sign(vf) * (Math.abs(vl0) - Math.abs(vl)) * 0.55; // conserva impulso al salir del derrape

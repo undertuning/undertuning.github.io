@@ -33,7 +33,7 @@ let cache: {
 } | null = null;
 export const assets = () => (cache ??= {
   tex: worldTextures(512), ground: groundTexture(512),
-  glow: { round: glowTexture('round'), cone: glowTexture('cone'), under: glowTexture('under'), beam: glowTexture('beam'), shadow: glowTexture('shadow') },
+  glow: { round: glowTexture('round'), cone: glowTexture('cone'), under: glowTexture('under'), beam: glowTexture('beam'), shadow: glowTexture('shadow'), pisa: glowTexture('pisa') },
 });
 
 /** Material único del escenario: luz horneada en color × textura en capas. */
