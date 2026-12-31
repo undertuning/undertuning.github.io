@@ -38,9 +38,9 @@ create or replace function public.manda_tiempo(p_clave text, p_nombre text, p_tr
 declare h text := public.ut_huella(p_clave); ult timestamptz; minimo integer;
 begin
   perform public.ut_valida(p_clave);
-  if p_tramo !~ '^(libre-(puente|ciudad)|dia-[0-9]{4}-[0-9]{2}-[0-9]{2})$' then raise exception 'tramo no válido'; end if;
+  if p_tramo !~ '^(libre-(nudo|puente|ciudad)|dia-[0-9]{4}-[0-9]{2}-[0-9]{2})$' then raise exception 'tramo no válido'; end if;
   if p_tramo like 'dia-%' and abs((now() at time zone 'America/Mexico_City')::date - substr(p_tramo, 5)::date) > 1 then raise exception 'ese tramo ya cerró'; end if;
-  minimo := case p_tramo when 'libre-puente' then 130000 when 'libre-ciudad' then 80000 else 40000 end;
+  minimo := case p_tramo when 'libre-puente' then 130000 when 'libre-ciudad' then 80000 when 'libre-nudo' then 55000 else 40000 end;
   if p_ms is null or p_ms < minimo or p_ms > 900000 then raise exception 'tiempo no válido'; end if;
   insert into public.jugadores (huella, nombre, coche) values (h, public.ut_nombre(p_nombre), left(p_coche, 24)) on conflict (huella) do update set nombre = excluded.nombre, coche = excluded.coche, visto = now();
   select ultimo_envio into ult from public.jugadores where huella = h for update;
@@ -53,7 +53,7 @@ end $$;
 
 -- Top global: 1000 puntos al mejor de cada pista y a los demás en proporción a su tiempo. Máximo 2000.
 create or replace function public.tabla_general(p_clave text, p_n integer default 20) returns json language sql stable security definer set search_path = '' as $$
-  with b as (select tramo, min(ms) as m from public.tiempos where tramo in ('libre-puente', 'libre-ciudad') group by tramo),
+  with b as (select tramo, min(ms) as m from public.tiempos where tramo in ('libre-nudo', 'libre-puente', 'libre-ciudad') group by tramo),
   p as (select t.huella, round(sum(1000.0 * power(b.m::numeric / t.ms, 3)))::integer as puntos, max(t.fecha) as f from public.tiempos t join b using (tramo) group by t.huella),
   o as (select row_number() over (order by p.puntos desc, p.f) as puesto, j.nombre, p.puntos, j.coche, p.huella = public.ut_huella(coalesce(p_clave, '')) as yo from p join public.jugadores j using (huella)),
   m as (select puesto from o where yo)

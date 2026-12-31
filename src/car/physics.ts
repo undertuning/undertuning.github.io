@@ -15,18 +15,20 @@ export const CAR = {
 export interface Especificacion { vmax: number; acel: number; freno: number; agarre: number; derrape: number }
 export const ESP_BASE: Especificacion = { vmax: 1, acel: 1, freno: 1, agarre: 1, derrape: 1 };
 
-export interface CarInput { steer: number; gas: number; freno: number; mano: boolean }
+export interface CarInput { steer: number; gas: number; freno: number; mano: boolean; turbo?: boolean }
 export const INPUT0 = (): CarInput => ({ steer: 0, gas: 0, freno: 0, mano: false });
 
 export type Evento =
   | { t: 'golpe'; f: number; zona: Zona | null; x: number; y: number; z: number; nx: number; nz: number; contra: 'muro' | 'coche' | 'trafico' | 'objeto' }
   | { t: 'roce'; x: number; y: number; z: number; f: number }
-  | { t: 'ponchadura'; rueda: number } | { t: 'aterriza'; f: number } | { t: 'salto' } | { t: 'vuelco' } | { t: 'vidrio'; x: number; y: number; z: number } | { t: 'fuego' } | { t: 'muere' } | { t: 'basura'; id: number; x: number; y: number; z: number };
+  | { t: 'ponchadura'; rueda: number } | { t: 'aterriza'; f: number } | { t: 'salto' } | { t: 'vuelco' } | { t: 'vidrio'; x: number; y: number; z: number } | { t: 'fuego' } | { t: 'muere' } | { t: 'cambio'; sube: boolean } | { t: 'turbo' } | { t: 'basura'; id: number; x: number; y: number; z: number };
 
 /** Inercia de giro por unidad de masa de una caja de 4.24 por 1.84 m, en m². */
 const INERCIA = 1.78;
 /** Media distancia entre ejes, media vía y cuánto cuelga la suspensión, en m. */
-const EJE = 1.27, VIA = 0.78, CUELGA = 0.12, YC = [0, 0, 0, 0], WC = [0, 0, 0, 0], VG = [0, 0, 0, 0], RELACION = [0, 0.16, 0.3, 0.46, 0.64, 0.84, 1.3];
+const EJE = 1.27, VIA = 0.78, CUELGA = 0.12, YC = [0, 0, 0, 0], WC = [0, 0, 0, 0], VG = [0, 0, 0, 0], RELACION = [0, 0.16, 0.3, 0.46, 0.64, 0.84, 1.18];
+/** Turbo: segundos que dura, segundos en llenarse solo, empuje en m/s² y punta extra. Igual para todos los coches. */
+export const TURBO = { DURA: 1.7, LLENA: 13, EMPUJE: 10, PUNTA: 1.08 } as const;
 export class CarSim {
   constructor(public esp: Especificacion = ESP_BASE) {}
   /** Segundos de descontrol tras un golpe fuerte: las llantas patinan y el volante casi no responde. */
@@ -37,7 +39,7 @@ export class CarSim {
   llantas = [1, 1, 1, 1]; ponchadas = [false, false, false, false];
   dano = new Damage(); ev: Evento[] = [];
   /** Índice de búsqueda sobre el camino (acelera la proyección). */
-  hint = 0; lado = 1; enAire = 0; tVuelco = 0; accel = 0;
+  hint = 0; lado = 1; /** Carga del turbo (0..1) y segundos que le quedan encendido. */ carga = 0.35; tTurbo = 0; enAire = 0; tVuelco = 0; accel = 0;
   /** Altura del piso bajo cada llanta y su promedio; duración del último vuelo. */
   hs = [0, 0, 0, 0]; piso = 0; vuelo = 0; private nuevo = true;
 
@@ -47,7 +49,7 @@ export class CarSim {
   get nPonchadas() { const p = this.ponchadas; return (p[0] ? 1 : 0) + (p[1] ? 1 : 0) + (p[2] ? 1 : 0) + (p[3] ? 1 : 0); }
 
   coloca(x: number, y: number, z: number, yaw: number, v = 0) {
-    Object.assign(this, { x, y, z, yaw, vx: Math.sin(yaw) * v, vz: Math.cos(yaw) * v, vy: 0, yawRate: 0, roll: 0, pitch: 0, rollV: 0, pitchV: 0, suelo: true, volcado: false, derrape: false, steer: 0, tVuelco: 0, enAire: 0, piso: y }); this.hs = [y, y, y, y]; this.nuevo = true;
+    Object.assign(this, { x, y, z, yaw, vx: Math.sin(yaw) * v, vz: Math.cos(yaw) * v, vy: 0, yawRate: 0, roll: 0, pitch: 0, rollV: 0, pitchV: 0, suelo: true, volcado: false, derrape: false, steer: 0, tVuelco: 0, enAire: 0, tTurbo: 0, piso: y }); this.hs = [y, y, y, y]; this.nuevo = true;
   }
   reparaLlantas() { this.llantas = [1, 1, 1, 1]; this.ponchadas = [false, false, false, false]; }
 
@@ -68,14 +70,18 @@ export class CarSim {
     const sn = Math.sin(this.yaw), cs = Math.cos(this.yaw);
     let vf = this.vx * sn + this.vz * cs; // avance
     let vl = this.vx * cs - this.vz * sn; // lateral hacia +X local (izquierda)
-    const np = this.nPonchadas, agarreP = 1 - 0.13 * np, vmax = CAR.VMAX * E.vmax * (1 + 0.05 * this.rebufo) * (1 - 0.09 * np);
+    const np = this.nPonchadas, agarreP = 1 - 0.13 * np, vmax = CAR.VMAX * E.vmax * (this.tTurbo > 0 ? TURBO.PUNTA : 1) * (1 + 0.05 * this.rebufo) * (1 - 0.09 * np);
     this.steer = damp(this.steer, clamp(inp.steer, -1, 1), Math.abs(inp.steer) > 0.05 ? 7 - Math.min(1, Math.abs(vf) / 60) : 10, dt);
     this.frenando = inp.freno > 0.1 && vf > 0.5;
+    // el turbo se llena solo; derrapar, volar e ir en rebufo lo llenan antes
+    if (this.tTurbo > 0) this.tTurbo = inp.freno > 0.5 || D.muerto ? 0 : Math.max(0, this.tTurbo - dt); else this.carga = Math.min(1, this.carga + dt * (1 / TURBO.LLENA + (this.derrape ? 0.16 * this.slip : 0) + (this.suelo ? 0 : 0.16) + this.rebufo * 0.05));
+    if (inp.turbo && this.carga >= 1 && this.tTurbo <= 0 && this.suelo && !this.volcado && !D.muerto && vf > 3) { this.carga = 0; this.tTurbo = TURBO.DURA; this.ev.push({ t: 'turbo' }); }
 
     if (this.suelo && !this.volcado) {
       let a = 0;
       if (inp.gas > 0) a += vf < vmax ? CAR.ACEL * E.acel * D.fuerza * inp.gas * (1 - (Math.max(0, vf) / vmax) ** 1.7) * (1 + 0.35 * this.rebufo) + 0.25 : 0;
       if (inp.freno > 0) a -= vf > 0.6 ? CAR.FRENO * E.freno * inp.freno : vf > -11 ? CAR.REVERSA * inp.freno : 0;
+      if (this.tTurbo > 0) a += TURBO.EMPUJE * Math.min(1, this.tTurbo * 4) * Math.max(0, 1 - Math.max(0, vf) / vmax) ** 0.6;
       if (vf > vmax) a -= (vf - vmax) * 1.2;
       if (!inp.gas && !inp.freno) a -= vf * 0.12 + Math.sign(vf) * Math.min(1, Math.abs(vf)) * 0.6;
       if (inp.mano) a -= Math.sign(vf) * Math.min(Math.abs(vf) * 2, 7.5);
@@ -113,7 +119,7 @@ export class CarSim {
     this.vertical(dt, tr);
     tr.colisiona(this, dt);
     const m = Math.abs(vf) / (CAR.VMAX * E.vmax), g = RELACION;
-    let q = 1; while (q < 5 && m > g[q]) q++; this.marcha = q;
+    let q = this.marcha; if (q < 6 && m > g[q]) q++; else if (q > 1 && m < g[q - 1] * 0.9) q--; if (q !== this.marcha) { this.ev.push({ t: 'cambio', sube: q > this.marcha }); this.marcha = q; }
     const r = clamp((m - g[q - 1] * 0.72) / (g[q] - g[q - 1] * 0.72), 0, 1.05);
     this.rpm = damp(this.rpm, 0.16 + r * 0.8 + (this.derrape ? 0.12 : 0) + (inp.gas && Math.abs(vf) < 1 ? 0.4 : 0) + (inp.gas && !this.suelo ? 0.2 : 0), 9, dt);
   }

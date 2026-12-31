@@ -46,6 +46,8 @@ export class Efectos {
   }
   /** Lámina contra muro: chorro angosto de chispas que se queda atrás. */
   roce(x: number, y: number, z: number, vx: number, vz: number, piso: number) { const n = r() < 0.6 * this.factor ? 2 : 1; for (let i = 0; i < n; i++) { if (this.s.length >= 240) this.s.shift(); const q = rr(0.2, 0.75); this.s.push({ x, y: y + rr(-0.2, 0.15), z, vx: vx * q + rr(-1.4, 1.4), vy: rr(0.2, 3), vz: vz * q + rr(-1.4, 1.4), t: 0, T: rr(0.25, 0.65), piso: piso + 0.03, g: rr(0.6, 1.2) }); } }
+  /** Pavesas que suelta el escape. */
+  brasas(x: number, y: number, z: number, vx: number, vz: number, n: number, piso: number) { for (let i = 0; i < n * this.factor; i++) { if (this.s.length >= 240) this.s.shift(); this.s.push({ x: x + rr(-0.05, 0.05), y: y + rr(-0.05, 0.05), z: z + rr(-0.05, 0.05), vx: vx + rr(-1.6, 1.6), vy: rr(-0.4, 2.2), vz: vz + rr(-1.6, 1.6), t: 0, T: rr(0.18, 0.5), piso: piso + 0.03, g: rr(0.5, 1) }); } }
   private lasca(x: number, y: number, z: number, vx: number, vy: number, vz: number, piso: number, k: number, c: Color | null, e: number) { if (this.l.length >= 90) this.l.shift(); this.l.push({ x, y, z, vx, vy, vz, rx: rr(0, 6), rz: rr(0, 6), w: rr(-16, 16), t: 0, piso: piso + 0.05, k, c, e }); }
   /** Lenguas de fuego facetadas: amarillas al nacer, rojas al apagarse. */
   fuego(x: number, y: number, z: number, vx: number, vz: number, k = 1, c: Color | null = null) { if (this.f.length >= 64) this.f.shift(); this.f.push({ x: x + rr(-0.42, 0.42) * k, y, z: z + rr(-0.42, 0.42) * k, vx: vx + rr(-0.5, 0.5), vy: rr(1.6, 3.4) * (0.7 + k * 0.4), vz: vz + rr(-0.5, 0.5), t: 0, T: rr(0.35, 0.72), s: rr(0.15, 0.3) * k, r: rr(0, 6), c }); }

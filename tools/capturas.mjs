@@ -20,7 +20,7 @@ for (const [n, ref, q, mov] of V) {
 await b.close();
 // En juego, con HUD: el piloto automático lleva el coche del jugador
 if (!SOLO) for (const [nom, movil, w, h] of [['movil', true, 390, 844], ['horizontal', true, 844, 390], ['escritorio', false, 1280, 720]]) for (const [pista, T] of [['puente', 34], ['ciudad', 21]]) {
-  const { b, p, errores } = await abre({ movil, w, h, dpr: movil ? 2 : 1, datos: { v: 1, ajustes: { tutorial: true, calidad: 'alto' }, racha: {}, packs: [] } }); await manual(p); await p.evaluate((o) => { document.querySelector('[data-4]').click(); document.querySelector(`.op[data-o=${o}]`).click(); document.querySelector('[data-ir]').click(); }, pista); await carreraLista(p);
+  const { b, p, errores } = await abre({ movil, w, h, dpr: movil ? 2 : 1, datos: { v: 1, ajustes: { tutorial: true, calidad: 'alto' }, racha: {}, packs: [] } }); await manual(p); await p.evaluate((o) => { window.__ut.prefiere('carrera4', o); document.querySelector('[data-ir]').click(); }, pista); await carreraLista(p);
   await p.evaluate((T) => { const a = window.__ut, c = a.carrera, B = a.claseBot, pl = new B(c.yo.sim, c.cfg.track, 0.7, 9, c.cfg.track.id === 'puente' ? 7.4 : 0); for (let t = 0; t < T; t += 1 / 90) { const i = pl.step(1 / 90, c.yo.avance, c.trafico, c.corredores.map((q) => q.sim), 0); a.ent.lee = () => i; c.step(1 / 90, i); if (T - t < 1.5) { if (Math.round(t * 90) % 3 === 0) { a.vista.frame(1 / 30); a.hud.update(1 / 30); } } else for (const q of c.corredores) q.sim.ev.length = 0; } a.r.render(a.vista.scene, a.vista.cam.cam); }, T);
   await p.screenshot({ path: `${OUT}/juego-${pista}-${nom}.jpg`, type: 'jpeg', quality: 86 }); mal.push(...errores); await b.close();
 }

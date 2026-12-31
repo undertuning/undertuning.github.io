@@ -10,7 +10,7 @@ describe('tramo del día', () => {
   });
   it('misma fecha, mismo tramo; fechas distintas varían', () => {
     expect(tramoDe('2026-12-30')).toEqual(tramoDe('2026-12-30')); const T = Array.from({ length: 60 }, (_, i) => tramoDe(fechaMX(new Date(Date.UTC(2027, 0, 1 + i, 18)))));
-    expect(new Set(T.map((t) => t.semilla)).size).toBe(60); expect(new Set(T.map((t) => t.pista)).size).toBe(2); expect(tramoPorId('dia-2027-01-05')).toEqual(tramoDe('2027-01-05'));
+    expect(new Set(T.map((t) => t.semilla)).size).toBe(60); expect(new Set(T.map((t) => t.pista)).size).toBe(3); expect(tramoPorId('dia-2027-01-05')).toEqual(tramoDe('2027-01-05'));
   });
   it('un año de tramos cabe en las pistas y repite tráfico idéntico', () => {
     for (let i = 0; i < 365; i++) {

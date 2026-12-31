@@ -102,7 +102,10 @@ export function groundMaterial(o: { wet?: boolean; lines?: 'bridge' | 'none'; ti
         c += vec3(1.0, 0.56, 0.26) * gl * gz * 0.55 * (0.55 + 0.6 * g);` : ''}
         ${o.wet ? /* glsl */ `
         // uv = (lateral, avance, tipo): tipo 1 = calle con raya central, 0 = liso
-        if (vUv.z > 0.5) {
+        if (vUv.z > 1.5) { // doble sentido: doble amarilla al centro y rayas entre carriles
+          float am = line(abs(vUv.x) - 0.2, 0.07), mk = line(abs(vUv.x) - 4.15, 0.07) * step(fract(vUv.y / 9.0), 0.4); mk = max(mk, line(abs(vUv.x) - vUv.w, 0.07));
+          c = mix(c, vec3(0.80, 0.77, 0.80) * (0.35 + 1.1 * vC), mk * (0.5 + 0.6 * g) * 0.8); c = mix(c, vec3(1.0, 0.62, 0.16) * (0.4 + 1.1 * vC), am * (0.6 + 0.5 * g) * 0.9);
+        } else if (vUv.z > 0.5) {
           float mk = line(vUv.x, 0.09) * step(fract(vUv.y / 9.0), 0.4);
           mk = max(mk, line(abs(vUv.x) - vUv.w, 0.07));
           c = mix(c, vec3(0.80, 0.77, 0.80) * (0.35 + 1.1 * vC), mk * (0.5 + 0.6 * g) * 0.8);

@@ -3,10 +3,10 @@ import type { Mandos } from '../ui/controles';
 import type { Fantasma } from '../modes/ghost';
 import { RACHA0, type Racha } from '../modes/streak';
 
-export interface Ajustes { volumen: number; musica: number; silencio: boolean; calidad: 'auto' | 'alto' | 'rendimiento'; /** Nivel gráfico aprendido en este teléfono. */ nivel?: 0 | 1 | 2; autoGas: boolean; vibracion: boolean; /** Desenfoque de las orillas a alta velocidad. */ borroso: boolean; tutorial: boolean; nombre: string }
+export interface Ajustes { volumen: number; musica: number; silencio: boolean; calidad: 'auto' | 'alto' | 'rendimiento'; /** Nivel gráfico aprendido en este teléfono. */ nivel?: 0 | 1 | 2; autoGas: boolean; vibracion: boolean; /** Desenfoque de las orillas a alta velocidad. */ borroso: boolean; /** Canciones que se turnan fuera de carrera. */ lista: string[]; musicaCarrera: boolean; /** Última elección en el menú. */ modo: string; pista: string; tutorial: boolean; nombre: string }
 export interface Datos { v: 1; mandos?: Mandos; avisoGiro?: boolean; /** Clave secreta del ranking y tiempos por mandar. */ clave?: string; pendientes?: Record<string, number>; setup: Setup; ajustes: Ajustes; racha: Racha; packs: string[]; mejores: Record<string, number>; estilo: number; carreras: number; ranking: Record<string, { nombre: string; tiempo: number; fecha: string }[]> }
 const K = 'undertuning.v1', G = 'undertuning.fantasma.';
-const base = (): Datos => ({ v: 1, setup: structuredClone(DEFAULT_SETUP), ajustes: { volumen: 0.7, musica: 0.6, silencio: false, calidad: 'auto', autoGas: true, vibracion: true, borroso: true, tutorial: false, nombre: 'Tú' }, racha: { ...RACHA0 }, packs: [], mejores: {}, estilo: 0, carreras: 0, ranking: {} });
+const base = (): Datos => ({ v: 1, setup: structuredClone(DEFAULT_SETUP), ajustes: { volumen: 0.7, musica: 0.6, silencio: false, calidad: 'auto', autoGas: true, vibracion: true, borroso: true, lista: ['asfalto', 'corriente', 'turno'], musicaCarrera: false, modo: 'carrera4', pista: 'nudo', tutorial: false, nombre: 'Tú' }, racha: { ...RACHA0 }, packs: [], mejores: {}, estilo: 0, carreras: 0, ranking: {} });
 
 function lee(): Datos {
   const b = base();

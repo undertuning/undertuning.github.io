@@ -6,7 +6,7 @@ export async function abre({ movil = true, w = movil ? 390 : 1280, h = movil ? 8
   const gpu = process.env.GPU ? [] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
   const b = await chromium.launch({ executablePath: exe, headless: !process.env.VER, args: [...gpu, '--no-proxy-server', '--autoplay-policy=no-user-gesture-required'] });
   const x = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dpr, hasTouch: movil, isMobile: movil, locale: 'es-MX' }), p = await x.newPage(), errores = [];
-  p.on('console', (m) => { if (m.type() === 'error' || (m.type() === 'warning' && !/GPU stall|GL Driver Message/.test(m.text()))) errores.push(`[${m.type()}] ${m.text().slice(0, 600)}`); }); p.on('pageerror', (e) => errores.push('[pageerror] ' + e.stack)); p.on('requestfailed', (r) => errores.push('[red] ' + r.url()));
+  p.on('console', (m) => { if (m.type() === 'error' || (m.type() === 'warning' && !/GPU stall|GL Driver Message/.test(m.text()))) errores.push(`[${m.type()}] ${m.text().slice(0, 600)}`); }); p.on('pageerror', (e) => errores.push('[pageerror] ' + e.stack)); p.on('requestfailed', (r) => !r.url().startsWith('blob:') && errores.push('[red] ' + r.url()));
   if (datos) await p.addInitScript((d) => { if (!localStorage.getItem('undertuning.v1')) localStorage.setItem('undertuning.v1', JSON.stringify(d)); }, { avisoGiro: true, ...datos });
   await p.goto(`${URL0}?${q}`); await p.waitForFunction(() => window.__ut?.estado === 'inicio' && document.querySelector('.inicio'), null, { timeout: 120000 });
   return { b, x, p, errores };

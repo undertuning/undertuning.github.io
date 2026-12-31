@@ -1,6 +1,6 @@
 # UNDERTUNING
 
-Rally callejero con tuning profundo. Se juega gratis en el navegador del teléfono, sin instalar y sin registro. Vite, TypeScript y Three.js. El escenario es procedural y hay ocho coches modelados. El build completo pesa unos 4 MB y el juego abre sin esperar a los coches: se guardan en segundo plano.
+Rally callejero con tuning profundo. Se juega gratis en el navegador del teléfono, sin instalar y sin registro. Vite, TypeScript y Three.js. El escenario es procedural y hay ocho coches modelados. El build completo pesa unos 5 MB y el juego abre sin esperar a los coches: se guardan en segundo plano.
 
 **Jugar: <https://undertuning.github.io/>**
 
@@ -56,6 +56,7 @@ El nombre del repositorio puede ser cualquiera, porque las rutas son relativas.
 | Acelerar, frenar | Gas, Freno | Flechas arriba y abajo, o W y S |
 | Girar | Flechas, puedes deslizar el dedo entre ellas | Flechas o A y D |
 | Freno de mano | Derrape | Espacio |
+| Turbo | Turbo | Shift o E |
 | Freno y derrape con un dedo | Pulgar entre los dos botones, o el botón doble | |
 | Pausa, rescate, mirar atrás | Botón de pausa | Esc, R, C |
 

@@ -12,11 +12,11 @@ import { Cielo } from './sky';
 import { civil } from '../car/trafficModel';
 
 const C = 60, LUNA = new Vector3(-0.4, 0.75, 0.5).normalize();
-const ambiente = (nx: number, ny: number, nz: number, y: number, o: RGB) => { const u = ny * 0.5 + 0.5, m = Math.max(0, nx * LUNA.x + ny * LUNA.y + nz * LUNA.z), a = 0.72 + 0.28 * Math.min(1, Math.max(0, y) / 1.4 + (ny > 0.6 ? 1 : 0)); o[0] = (0.17 + 0.08 * u + 0.08 * m) * a; o[1] = (0.14 + 0.08 * u + 0.09 * m) * a; o[2] = (0.2 + 0.12 * u + 0.13 * m) * a; };
+export const ambiente = (nx: number, ny: number, nz: number, y: number, o: RGB) => { const u = ny * 0.5 + 0.5, m = Math.max(0, nx * LUNA.x + ny * LUNA.y + nz * LUNA.z), a = 0.72 + 0.28 * Math.min(1, Math.max(0, y) / 1.4 + (ny > 0.6 ? 1 : 0)); o[0] = (0.17 + 0.08 * u + 0.08 * m) * a; o[1] = (0.14 + 0.08 * u + 0.09 * m) * a; o[2] = (0.2 + 0.12 * u + 0.13 * m) * a; };
 const ambY = (nx: number, ny: number, nz: number, _y: number, o: RGB) => ambiente(nx, ny, nz, 2, o);
 
 /** Ya en la GPU, la copia en memoria sobra: en teléfonos ahorra decenas de MB. */
-function libera(this: BufferAttribute) { this.array = new Float32Array(0) as never; }
+export function libera(this: BufferAttribute) { this.array = new Float32Array(0) as never; }
 interface Celda { fac: MeshBuilder; prop: MeshBuilder; piso: MeshBuilder; halo: MeshBuilder; cono: MeshBuilder }
 /** Lo que no se mueve no necesita recalcular su posición en cada cuadro. */
 export const congela = (o: Object3D) => { o.updateMatrixWorld(true); o.updateMatrixWorld = () => {}; };

@@ -23,10 +23,10 @@ export class Carrera {
   constructor(public cfg: Config) {
     const tr = cfg.track; if (tr instanceof CityTrack) tr.reinicia();
     this.trafico = new Trafico(tr, cfg.semilla, cfg.densidad ?? 1);
-    const nuevo = (nombre: string, setup: Setup, slot: number): Corredor => { const sim = new CarSim(especificacion(setup.piezas.carroceria)), p = tr.salida(slot); sim.coloca(p.x, p.y, p.z, p.yaw); sim.hint = tr.camino.proyecta(p.x, p.z).i; return { nombre, sim, setup, bot: null, avance: -5, max: -5, cp: 0, parciales: [], fin: null, pos: 1, tVolcado: 0, fuera: false }; };
+    const nuevo = (nombre: string, setup: Setup, slot: number): Corredor => { const sim = new CarSim(especificacion(setup.piezas.carroceria)), p = tr.salida(slot); sim.coloca(p.x, p.y, p.z, p.yaw); sim.hint = tr.camino.proyecta(p.x, p.z, -1, p.y).i; return { nombre, sim, setup, bot: null, avance: -5, max: -5, cp: 0, parciales: [], fin: null, pos: 1, tVolcado: 0, fuera: false }; };
     const orden = cfg.rivales.length < 2 ? [1, 2] : [1, 0, 2, 3]; // todos en la misma línea; el jugador, en un carril del centro
     this.yo = nuevo(cfg.jugador.nombre, cfg.jugador.setup, orden[0]); this.corredores.push(this.yo);
-    cfg.rivales.forEach((r, i) => { const c = nuevo(r.nombre, r.setup, orden[i + 1]); const d0 = tr.id === 'puente' ? [3.8, 11, 14.6][i % 3] : [-2.4, 1.2, 2.6][i % 3]; c.bot = new Bot(c.sim, tr, r.habilidad, cfg.semilla + i * 77 + 5, d0); c.bot.carril = tr.camino.proyecta(c.sim.x, c.sim.z).d; this.corredores.push(c); });
+    cfg.rivales.forEach((r, i) => { const c = nuevo(r.nombre, r.setup, orden[i + 1]); const d0 = tr.id === 'puente' ? [3.8, 11, 14.6][i % 3] : tr.carriles ? [6, 2, 5][i % 3] : [-2.4, 1.2, 2.6][i % 3]; c.bot = new Bot(c.sim, tr, r.habilidad, cfg.semilla + i * 77 + 5, d0); c.bot.carril = tr.camino.proyecta(c.sim.x, c.sim.z, c.sim.hint).d; this.corredores.push(c); });
   }
   /** Avanza el tiempo real en pasos fijos; devuelve cuántos dio. */
   /** Pose anterior de cada coche, para interpolar el dibujo entre pasos fijos. */
@@ -81,12 +81,13 @@ export class Carrera {
   }
   private rebufo(c: Corredor, dt: number) {
     const s = c.sim, [fx, fz] = s.f; let ok = false;
-    if (s.vel > 28 && s.suelo) { const ve = (x: number, z: number, v: number) => { const dx = x - s.x, dz = z - s.z, a = dx * fx + dz * fz, l = Math.abs(dx * fz - dz * fx); if (a > 4 && a < 26 && l < 1.5 && v > 15) ok = true; }; for (const o of this.corredores) if (o !== c) ve(o.sim.x, o.sim.z, o.sim.vel); for (const q of this.trafico.v) if (q.dir > 0) ve(q.x, q.z, q.vact); }
+    if (s.vel > 28 && s.suelo) { const ve = (x: number, z: number, v: number) => { const dx = x - s.x, dz = z - s.z, a = dx * fx + dz * fz, l = Math.abs(dx * fz - dz * fx); if (a > 4 && a < 26 && l < 1.5 && v > 15) ok = true; }; for (const o of this.corredores) if (o !== c) ve(o.sim.x, o.sim.z, o.sim.vel); for (const q of this.trafico.v) if (q.dir > 0 && !q.cam) ve(q.x, q.z, q.vact); }
     s.rebufo = damp(s.rebufo, ok ? 1 : 0, ok ? 2.2 : 1.1, dt); if (c === this.yo) this.rebufoOn = s.rebufo > 0.35;
   }
   private rebasesCercanos(dt: number) {
     const s = this.yo.sim, [fx, fz] = s.f; if ((this.tCombo -= dt) <= 0) this.combo = 0;
     for (const q of this.trafico.v as Veh[]) {
+      if (q.cam || Math.abs(q.y - s.y) > 3) continue;
       const dx = q.x - s.x, dz = q.z - s.z, a = dx * fx + dz * fz; if (a > 9 || a < -14) { if (a < -14) this.cerca.delete(q.id); continue; }
       const l = Math.abs(dx * fz - dz * fx) - 2 * CAR.ANCHO, prev = this.cerca.get(q.id); if (prev === 1e9) continue;
       if (a > -4) { if (Math.abs(a) < 4.2) this.cerca.set(q.id, Math.min(prev ?? 99, l)); } else if (prev !== undefined) {
@@ -96,7 +97,7 @@ export class Carrera {
   }
   /** Diferencia en metros contra el rival o fantasma más cercano por delante/detrás. */
   ventaja(): number | null {
-    const f = this.cfg.fantasma; if (f && this.t >= 0) { const g = enFantasma(f, this.t), p = this.cfg.track.camino.proyecta(g.x, g.z); return this.yo.avance - (p.s - (this.cfg.track as unknown as { s0: number }).s0); }
+    const f = this.cfg.fantasma; if (f && this.t >= 0) { const g = enFantasma(f, this.t), p = this.cfg.track.camino.proyecta(g.x, g.z, -1, g.y); return this.yo.avance - (p.s - (this.cfg.track as unknown as { s0: number }).s0); }
     const r = this.corredores.filter((c) => c !== this.yo && !c.fuera); return r.length ? this.yo.avance - Math.max(...r.map((c) => c.avance)) : null;
   }
   /** Tabla final: a quien no ha llegado se le estima el tiempo con su ritmo. */

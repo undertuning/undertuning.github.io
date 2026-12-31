@@ -1,6 +1,8 @@
 import type { CarSim } from '../car/physics';
 
-export type TrackId = 'puente' | 'ciudad';
+export type TrackId = 'nudo' | 'puente' | 'ciudad';
+export const PISTAS: { id: TrackId; nombre: string; lema: string }[] = [{ id: 'nudo', nombre: 'El Nudo', lema: 'Curvas, puentes que se cruzan y doble sentido' }, { id: 'puente', nombre: 'Puente Infinito', lema: 'Recta, tráfico en contra y rebufo' }, { id: 'ciudad', nombre: 'Ciudad Callejera', lema: 'Callejones, rampas y atajos' }];
+export const nombrePista = (id: TrackId) => PISTAS.find((p) => p.id === id)!.nombre;
 /** `gx`,`gz`: pendiente cuando se pisa una rampa; así las llantas saben con qué velocidad las empuja hacia arriba. */
 export interface Suelo { h: number; borde: boolean; gx?: number; gz?: number }
 export interface Muestra { x: number; y: number; z: number; yaw: number; k: number }
@@ -21,6 +23,8 @@ export interface Track {
   enPits(c: CarSim): boolean;
   /** Rutas que puede tomar un bot entre checkpoints. */
   rutas: Ruta[];
+  /** Tráfico: carriles de cada sentido y calles que cruzan por arriba o por abajo. Sin esto, uno por sentido. */
+  carriles?: { propio: number[]; contra: number[] }; cruces?: Camino[];
 }
 export interface Ruta { id: string; nombre: string; atajo: boolean; desde: number; hasta: number; camino: Camino; ancho: number }
 
@@ -42,13 +46,13 @@ export class Camino {
   }
   /** Solo la curvatura en s. */
   curva(s: number) { const q = Math.max(0, Math.min(this.n - 1.0001, s / this.paso)), i = Math.floor(q); return this.K[i] + (this.K[i + 1] - this.K[i]) * (q - i); }
-  /** Proyección; con pista previa busca solo alrededor. */
-  proyecta(x: number, z: number, hint = -1): { s: number; d: number; i: number; dist: number } {
+  /** Proyección; con pista previa busca solo alrededor. La altura desempata donde el camino pasa sobre sí mismo. */
+  proyecta(x: number, z: number, hint = -1, y?: number): { s: number; d: number; i: number; dist: number } {
     let a = 0, b = this.n - 2; if (hint >= 0) { a = Math.max(0, hint - 8); b = Math.min(this.n - 2, hint + 8); }
     let bi = a, bd = 1e18, bt = 0;
     for (let i = a; i <= b; i++) {
       const ex = this.X[i + 1] - this.X[i], ez = this.Z[i + 1] - this.Z[i], l2 = ex * ex + ez * ez || 1;
-      const t = Math.max(0, Math.min(1, ((x - this.X[i]) * ex + (z - this.Z[i]) * ez) / l2)), dx = x - this.X[i] - ex * t, dz = z - this.Z[i] - ez * t, d = dx * dx + dz * dz;
+      const t = Math.max(0, Math.min(1, ((x - this.X[i]) * ex + (z - this.Z[i]) * ez) / l2)), dx = x - this.X[i] - ex * t, dz = z - this.Z[i] - ez * t, d = dx * dx + dz * dz + (y === undefined ? 0 : 9 * (y - this.Y[i]) ** 2);
       if (d < bd) { bd = d; bi = i; bt = t; }
     }
     const yaw = this.A[bi] + (this.A[bi + 1] - this.A[bi]) * bt, cx = this.X[bi] + (this.X[bi + 1] - this.X[bi]) * bt, cz = this.Z[bi] + (this.Z[bi + 1] - this.Z[bi]) * bt;

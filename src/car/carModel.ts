@@ -13,6 +13,7 @@ import { carMaterial, CarUniforms, ModeloUniforms } from './carMaterial';
 import { geoCuerpo, modelo, Modelo } from './modelos';
 import type { Damage, Dent, Desprendible } from './damage';
 import { clonaGLB, tieneGLB } from './glb';
+import type { Boca } from '../game/escape';
 
 const ACABADO: Record<string, [number, number, number]> = { brillante: [0.25, 0.3, 0], metalizado: [0.62, 0.34, 0], mate: [0.1, 0.78, 0], perla: [0.45, 0.28, 0.85] };
 const E = new Euler(), Q = new Quaternion(), QC = new Quaternion(), V = new Vector3(), M0 = new Matrix4(), M1 = new Matrix4(), M2 = new Matrix4();
@@ -31,6 +32,7 @@ function discoGeo(): BufferGeometry {
   const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('color', new BufferAttribute(new Float32Array(c), 3)); g.computeVertexNormals(); return g;
 }
 let discoG: BufferGeometry | null = null;
+const BOCAS: Record<string, Boca[]> = { simple: [{ x: 0.5, y: 0.245, z: -2.31, r: 0.065 }], doble: [{ x: 0.52, y: 0.245, z: -2.3, r: 0.05 }, { x: -0.52, y: 0.245, z: -2.3, r: 0.05 }], titanio: [{ x: 0.48, y: 0.3, z: -2.35, r: 0.085 }] };
 
 /** Anclas por slot. Un GLB se cuelga aquí con su propio origen en (0,0,0) del ancla. */
 export const ANCLAS: Partial<Record<Slot, [number, number, number]>> = {
@@ -253,6 +255,8 @@ export class CarModel {
     this.body.rotation.z = roll + r; this.body.rotation.x = pitch + p; this.body.position.y = heave - this.baja;
   }
   /** Coche translúcido para el fantasma: sin sombra, faros ni choque. */
+  /** Bocas del escape en el marco de la carrocería. */
+  get bocas(): Boca[] { if (this.mod) { const f = this.mod.f; return [1, -1].map((k) => ({ x: 0.46 * k, y: 0.25, z: f.zt + 0.03, r: 0.055 })); } const d = BOCAS[piezaDe(this.setup, 'escape').forma!] ?? BOCAS.simple; return d; }
   get colorPintura() { return this.u.uPaint.value; }
   fantasma() {
     for (const m of [this.mat, this.matM, this.glassMat]) { m.transparent = true; m.opacity = 0.34; m.depthWrite = false; }

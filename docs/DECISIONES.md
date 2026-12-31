@@ -39,6 +39,8 @@
 - **Cada coche tiene carácter.** Punta, aceleración, frenos, agarre y derrape cambian por coche (`src/car/especificaciones.ts`). Todos son gratis y una prueba vigila que, sumando las dos pistas, ninguno se aleje más de 2 % de otro. Las piezas y los packs siguen sin cambiar nada. Los números del garaje se miden con la física de la carrera.
 - **Peso al manejar.** Las llantas agarran de forma más gradual que en la versión anterior, frenar carga el eje delantero y ayuda a meter la nariz, y acelerar abre la curva. Los valores salieron de comparar diez variantes en diez carreras completas cada una; con los elegidos los bots llegaron a la meta 40 de 40 veces.
 - **Lo que solo se ve.** El balanceo de la carrocería, los baches, la inclinación de la cámara, el polvo que pasa a los lados y el desenfoque no tocan la simulación ni los tiempos.
+- **Turbo.** Dura 1.7 segundos, se llena solo en 13 y más rápido al derrapar, volar o ir en rebufo. Es idéntico para todos los coches y bots, y no se vende.
+- **El Nudo.** Pista por trazo (`src/track/nudoLayout.ts`): una lista de largo, giro y altura. Pasa por abajo de un puente y luego lo cruza por arriba. Cada coche recuerda por dónde va, así los dos niveles nunca se confunden. Tiene tráfico en ambos sentidos y dos calles ajenas con el suyo. En seis carreras simuladas llegaron los 24 coches.
 - **Saltos.** Cada esquina del coche cae por su cuenta y el piso la detiene; en el aire la nariz sigue la trayectoria.
 - **Salida.** Todos arrancan en una sola línea. Antes de la cuenta, la cámara presenta coche por coche; se salta tocando la pantalla.
 - **Medidas y motor.** Diámetro, offset, altura, camber y tipo de motor cambian apariencia y sonido, nunca los números del coche.
@@ -69,7 +71,13 @@ El logo es un dibujo propio tipo bomba, hecho con `tools/logo/logo.py` a partir 
 
 ## Sonido
 
-La música son tres vueltas propias, compuestas con `tools/musica/compon.ts` y grabadas con `tools/musica/graba.mjs` (cerca de 1 MB en total; cada una baja cuando hace falta). Motores, golpes y demás efectos se sintetizan en `src/game/audio.ts`, sin archivos.
+**Música.** Seis vueltas propias, compuestas con `tools/musica/compon.ts` y grabadas con `tools/musica/graba.mjs` (2 MB en total). El jugador elige cuáles se turnan en el menú y puede agregar canciones suyas: se guardan en su aparato con IndexedDB y no se envían a ningún lado.
+
+**Motores.** `src/game/motor.ts` arma el sonido explosión por explosión, según cuántos cilindros hay y en qué orden encienden: cuatro turbo, seis en línea, V8 y rotativo. En el tope el encendido se corta y regresa. No son grabaciones de coches reales. Los demás efectos se sintetizan en `src/game/audio.ts`.
+
+## Menú
+
+Detrás del menú corre una carrera de bots con tu coche (`src/ui/vitrina.ts`). Se arma después de mostrar el menú, va a la mitad de cuadros en teléfonos y no aparece en el nivel ligero ni si el teléfono pide menos movimiento.
 
 ## Ranking mundial
 

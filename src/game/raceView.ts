@@ -1,6 +1,7 @@
-import { Color, Group, Mesh, MeshBasicMaterial, Object3D, Scene, WebGLRenderer, WebGLRenderTarget } from 'three';
+import { Color, Group, Mesh, MeshBasicMaterial, Object3D, Scene, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three';
 import { CarModel } from '../car/carModel';
 import { reflejo } from '../car/carMaterial';
+import { TURBO } from '../car/physics';
 import { cargaModelo } from '../car/modelos';
 import { TraficoModel } from '../car/trafficModel';
 import { enFantasma } from '../modes/ghost';
@@ -11,10 +12,13 @@ import { B, BridgeTrack } from '../track/bridgeTrack';
 import { ATAJOS, BASURA, relieve, RUTA } from '../track/cityLayout';
 import { CityScene } from '../track/cityScene';
 import { CityTrack } from '../track/cityTrack';
+import { NudoScene } from '../track/nudoScene';
+import { NudoTrack } from '../track/nudoTrack';
 import { audio } from './audio';
 import { CamaraCarrera } from './camera';
 import { entorno, LucesCoche } from './envmap';
 import { Desenfoque, Viento } from './desenfoque';
+import { FuegoEscape } from './escape';
 import { Efectos } from './fx';
 import { L, MeshBuilder, RGB, V3 } from './meshbuilder';
 import { worldMaterial } from './materials';
@@ -25,12 +29,15 @@ export type Nivel = 0 | 1 | 2;
 /** Tomas en el marco del coche: x a su izquierda, y arriba, z al frente. Desde dónde y hasta dónde. */
 const TOMAS: [V3, V3][] = [[[-1.9, 0.42, 4.3], [2.3, 0.62, 5.1]], [[2.7, 0.5, 5], [0.7, 0.9, 5.6]], [[-0.4, 2.1, 6.6], [-1.9, 0.85, 5]], [[2.2, 0.36, 4.2], [-1.3, 0.5, 5.4]]];
 const CERO = [0, 0, 0, 0];
-let ciudadCache: { tr: CityTrack; es: CityScene } | null = null;
+let ciudadCache: { tr: CityTrack; es: CityScene } | null = null, nudoCache: NudoScene | null = null, obra: { p: Promise<NudoScene>; v: number } | null = null;
+/** El Nudo se levanta una sola vez. Si el menú ya lo estaba armando, la carrera espera esa misma obra. */
+let sinPrisa = false; export const apura = () => { sinPrisa = false; };
+function levantaNudo(r: WebGLRenderer) { return (obra ??= (() => { const o = { v: 0, p: null as never as Promise<NudoScene> }; o.p = (async () => { const cede = () => new Promise<void>((ok) => setTimeout(ok, sinPrisa ? 14 : 0)), es = new NudoScene(); for (const p of es.construye()) { o.v = p * 0.72; await cede(); } for (const p of es.precalienta(r)) { o.v = 0.72 + p * 0.14; await cede(); } nudoCache = es; return es; })(); return o; })()); }
 
 /** Dibuja una Carrera: escenario, coches, tráfico, efectos, cámara y sonido. No decide nada del juego. */
 export class RaceView {
-  scene = new Scene(); cam = new CamaraCarrera(); fx: Efectos; escena!: Escena3D; private luces: LucesCoche; private autos: CarModel[] = []; private traf: TraficoModel; private fant: CarModel | null = null; private puerta = new Group(); private guias: Mesh | null = null; private cpVisto = -1; private tHumo = 0; private toca = false; private noche: boolean; private tmpC = new Color(); private pinturas: Color[] = []; private motor: { m: number; r: number; a: number; c: Color }[] = []; private muelle: { p: number; r: number; y: number; vp: number; vr: number; vy: number; Y: number; V: number; Y0: number; P: number; Q: number; P0: number; alt: number; gp: number; gr: number; cae: number[]; vive: boolean; d: number; prox: number }[] = []; private pose = { x: 0, y: 0, z: 0, yaw: 0 }; private mg = worldMaterial(); private tRoce = 0; private borra = new Desenfoque(); private viento: Viento; borroso = true; fantVisible = false; private fy = 0; private fp = 0; private nf = 0;
-  constructor(private r: WebGLRenderer, public c: Carrera, private q: Nivel, private setupFant?: Setup) { this.noche = c.cfg.track.id === 'ciudad'; this.luces = new LucesCoche(this.noche ? 'noche' : 'atardecer'); this.fx = new Efectos(this.noche); this.fx.ojo = this.cam.cam.quaternion; this.traf = new TraficoModel(this.noche); this.viento = new Viento(this.noche); }
+  scene = new Scene(); cam = new CamaraCarrera(); fx: Efectos; escena!: Escena3D; private luces: LucesCoche; private autos: CarModel[] = []; private traf: TraficoModel; private fant: CarModel | null = null; private puerta = new Group(); private guias: Mesh | null = null; private cpVisto = -1; private tHumo = 0; private toca = false; private noche: boolean; private tmpC = new Color(); private pinturas: Color[] = []; private motor: { k: number; c: Color }[] = []; private muelle: { p: number; r: number; y: number; vp: number; vr: number; vy: number; Y: number; V: number; Y0: number; P: number; Q: number; P0: number; alt: number; gp: number; gr: number; cae: number[]; vive: boolean; d: number; prox: number }[] = []; private pose = { x: 0, y: 0, z: 0, yaw: 0 }; private mg = worldMaterial(); private tRoce = 0; private borra = new Desenfoque(); private viento: Viento; private escape = new FuegoEscape(); borroso = true; /** Sin sonido ni vibración: carrera de fondo del menú. */ mudo = false; fantVisible = false; private fy = 0; private fp = 0; private nf = 0;
+  constructor(private r: WebGLRenderer, public c: Carrera, private q: Nivel, private setupFant?: Setup) { this.noche = c.cfg.track.id !== 'puente'; this.luces = new LucesCoche(this.noche ? 'noche' : 'atardecer'); this.fx = new Efectos(this.noche); this.fx.ojo = this.cam.cam.quaternion; this.traf = new TraficoModel(this.noche); this.viento = new Viento(this.noche); }
 
   async prepara(prog: (p: number) => void) {
     await Promise.all([...this.c.corredores.map((x) => x.setup), this.setupFant].map((s) => { const id = s && modeloDe(s); return id ? cargaModelo(id) : null; }));
@@ -38,20 +45,22 @@ export class RaceView {
     if (tr instanceof CityTrack) {
       if (!ciudadCache) { const es = new CityScene(tr, true); for (const p of es.construye()) { prog(p * 0.72); await cede(); } for (const p of es.precalienta(this.r)) { prog(0.72 + p * 0.14); await cede(); } ciudadCache = { tr, es }; } else { ciudadCache.es.cambia(tr); }
       ciudadCache.tr = tr; this.escena = ciudadCache.es; this.haceGuias();
+    } else if (tr instanceof NudoTrack) {
+      if (!nudoCache) { sinPrisa = this.mudo; const o = levantaNudo(this.r); let fin = false; void o.p.then(() => { fin = true; }); while (!fin) { prog(o.v); await new Promise((ok) => setTimeout(ok, 40)); } } nudoCache!.niebla(); this.escena = nudoCache!;
     } else this.escena = new BridgeScene(tr as BridgeTrack);
-    prog(0.87); await cede(); this.scene.environment = entorno(this.r, this.noche ? 'noche' : 'atardecer'); this.scene.environmentIntensity = this.noche ? 0.95 : 0.75; if (this.noche) { reflejo.uCielo.value.set(0.3, 0.24, 0.5); reflejo.uSuelo.value.set(0.05, 0.035, 0.07); } else { reflejo.uCielo.value.set(0.85, 0.42, 0.5); reflejo.uSuelo.value.set(0.16, 0.09, 0.1); } this.scene.add(this.escena.group, this.luces, this.fx.group, this.viento.malla, this.traf.group, this.puerta, this.haceSalida());
+    prog(0.87); await cede(); this.scene.environment = entorno(this.r, this.noche ? 'noche' : 'atardecer'); this.scene.environmentIntensity = this.noche ? 0.95 : 0.75; if (this.noche) { reflejo.uCielo.value.set(0.3, 0.24, 0.5); reflejo.uSuelo.value.set(0.05, 0.035, 0.07); } else { reflejo.uCielo.value.set(0.85, 0.42, 0.5); reflejo.uSuelo.value.set(0.16, 0.09, 0.1); } this.scene.add(this.escena.group, this.luces, this.fx.group, this.viento.malla, this.escape.malla, this.traf.group, this.puerta, this.haceSalida());
     for (const x of this.c.corredores) { const m = new CarModel(x.setup, x !== this.c.yo || this.q === 0); m.setNoche(this.noche ? 1 : 0); if (!this.noche) m.sombra(0, -1.6, 1.45); this.autos.push(m); this.pinturas.push(m.colorPintura); this.scene.add(m.root); await cede(); }
     if (this.c.cfg.fantasma) { this.fant = new CarModel(this.setupFant ?? this.c.cfg.jugador.setup, true); this.fant.setNoche(0); this.fant.fantasma(); this.scene.add(this.fant.root); }
     prog(0.94); if (this.escena instanceof CityScene) this.scene.add(this.escena.muestraTrozo()); this.hacePuertas(); this.calidad(this.q); const y = this.c.yo.sim; this.escena.update(y.x, y.y, y.z, (this.s0 + this.c.yo.avance), true); this.frame(0, true); await cede(); if (this.r.getContext().getExtension('KHR_parallel_shader_compile')) await this.r.compileAsync(this.scene, this.cam.cam); else this.r.compile(this.scene, this.cam.cam);
     // dibuja ya dos cuadros completos fuera de pantalla: texturas, búferes y shaders quedan listos antes de la cuenta
-    const t = new WebGLRenderTarget(64, 64); this.fx.muestra(true); for (const p of this.puerta.children) p.visible = true; this.r.setRenderTarget(t); for (let i = 0; i < 2; i++) { this.r.render(this.scene, this.cam.cam); await cede(); } this.r.setRenderTarget(null); t.dispose(); this.fx.muestra(false); this.cpVisto = -1; this.puertas(); prog(1);
+    const t = new WebGLRenderTarget(64, 64); this.fx.muestra(true); this.escape.muestra(true); for (const p of this.puerta.children) p.visible = true; this.r.setRenderTarget(t); for (let i = 0; i < 2; i++) { this.r.render(this.scene, this.cam.cam); await cede(); } this.r.setRenderTarget(null); t.dispose(); this.fx.muestra(false); this.escape.muestra(false); this.cpVisto = -1; this.puertas(); prog(1);
   }
   private get s0() { return (this.c.cfg.track as unknown as { s0: number }).s0; }
-  calidad(q: Nivel) { this.q = q; this.fx.factor = [0.4, 0.7, 1][q]; if (this.escena instanceof CityScene) { this.escena.espejoOn = q > 0; this.escena.radioEspejo = q > 1 ? 125 : 62; this.escena.vista = [120, 150, 185][q]; } if (this.escena instanceof BridgeScene) this.escena.vista = [6, 7, 9][q]; }
+  calidad(q: Nivel) { this.q = q; this.fx.factor = [0.4, 0.7, 1][q]; if (this.escena instanceof CityScene || this.escena instanceof NudoScene) { this.escena.espejoOn = q > 0; this.escena.radioEspejo = q > 1 ? 125 : 62; this.escena.vista = [120, 150, 185][q]; } if (this.escena instanceof BridgeScene) this.escena.vista = [6, 7, 9][q]; }
 
   frame(dt: number, fuerza = false) {
     const c = this.c, a = c.alfa, yo = c.yo.sim; let py = 0; this.toca = (this.tHumo -= dt) <= 0; if (this.toca) this.tHumo = 0.045;
-    c.corredores.forEach((x, i) => {
+    this.escape.empieza(dt); c.corredores.forEach((x, i) => {
       const s = x.sim, m = this.autos[i], p = c.prev[i] ?? s, X = lerp(p.x, s.x, a), Y = lerp(p.y, s.y, a), Z = lerp(p.z, s.z, a), yaw = p.yaw + wrapAngle(s.yaw - p.yaw) * a; m.root.position.set(X, Y, Z); 
       if (x === c.yo) { Object.assign(this.pose, { x: X, y: Y, z: Z, yaw }); py = Y; }
       const lean = Math.max(-0.095, Math.min(0.095, s.yawRate * s.vel * 0.0058)), dive = Math.max(-0.046, Math.min(0.052, -s.accel * 0.0038)); // carrocería: hacia dónde la lleva el peso; llega ahí con resorte y se pasa un poco
@@ -59,22 +68,22 @@ export class RaceView {
       k.vp += (190 * (dive - k.p) - 11 * k.vp) * h; k.vr += (150 * (-lean - k.r) - 9.5 * k.vr) * h; k.vy += (-240 * k.y - 13 * k.vy) * h; k.p += k.vp * h; k.r += k.vr * h; k.y += k.vy * h; // la carrocería cabecea y se ladea con cada golpe
       const q = c.prev[i], roll = q ? q.r + wrapAngle(s.roll - q.r) * a : s.roll, pitch = q ? lerp(q.p, s.pitch, a) : s.pitch, piso = q ? lerp(q.g, s.piso, a) : s.piso; this.suspension(k, s, Y, pitch, roll, Y - piso, dt);
       const alza = (1 - Math.cos(roll)) * 0.39 + (Math.abs(roll) > 0.6 ? Math.abs(Math.sin(roll)) * 0.35 : 0); // de lado o de techo, la lámina descansa sobre el piso
-      { const g = this.motor[i] ??= { m: s.marcha, r: s.rpm, a: 0, c: new Color(piezaDe(x.setup, 'flama').color!) }; g.a -= dt; if (g.a <= 0 && !s.dano.muerto && s.suelo && ((s.marcha > g.m && s.vel > 14) || (s.frenando && g.r > 0.55)) && g.c.r + g.c.g + g.c.b > 0.02) { g.a = s.frenando ? 0.55 : 0.9; const sn = Math.sin(yaw), cs = Math.cos(yaw); this.fx.llamarada(X - sn * 2.25 + cs * -0.48, Y + 0.27, Z - cs * 2.25 - sn * -0.48, s.vx * 0.93 - sn * 2.5, s.vz * 0.93 - cs * 2.5, g.c); if (x === c.yo) audio.petardeo(); } g.m = s.marcha; g.r = s.rpm; }
+      this.motor[i] ??= { k: 0, c: new Color(piezaDe(x.setup, 'flama').color!) };
       m.root.rotation.set(0, yaw, 0); m.update(dt, s.vel, -s.steer * (s.derrape ? -0.45 : 1) * Math.max(0.12, 0.5 - Math.abs(s.vel) * 0.006), s.ponchadas, roll + k.r, k.P + k.p, k.Y - Y + alza, { roll, pitch, y: alza, cae: k.cae }); m.apoya(k.alt, k.gp, k.gr);
       m.setFaros(!s.volcado && !s.dano.muerto); m.freno(s.frenando); if (s.ponchadas.some(Boolean) && Math.abs(s.vel) > 6) m.body.position.y += Math.sin(performance.now() * 0.05) * 0.012;
       m.body.position.y += Math.max(-0.05, k.y);
       if (x !== c.yo) { const d = (X - this.pose.x) ** 2 + (Z - this.pose.z) ** 2; m.detalle(d > 1200 ? 2 : d > 120 || !this.q ? 1 : 0); m.root.visible = d < 260000; } else m.detalle(this.q ? 0 : 1);
-      m.syncDamage(s.dano, (o, slot) => this.suelta(m, o, slot, s)); m.abolla(); this.eventos(x === c.yo, s, k, i); this.rodada(i, s, dt);
-    });
+      m.syncDamage(s.dano, (o, slot) => this.suelta(m, o, slot, s)); m.abolla(); this.eventos(x === c.yo && !this.mudo, s, k, i); this.rodada(i, s, dt); this.humoEscape(i, s, m, dt, x === c.yo);
+    }); this.escape.termina();
     this.traf.update(c.trafico.v, this.pose.x, this.pose.z, [330, 470, 620][this.q]);
     if (this.fant && c.cfg.fantasma) { const g = enFantasma(c.cfg.fantasma, Math.max(0, c.t)); this.fant.root.visible = this.fantVisible = !g.fin && c.estado !== 'fin'; this.fant.root.position.set(g.x, g.y, g.z); this.fant.root.rotation.y = g.yaw; if (dt > 0) { const vy = Math.max(-9, Math.min(9, (g.y - this.fy) / dt)); this.fp += (Math.max(-0.24, Math.min(0.24, -Math.atan2(vy, Math.max(9, g.v)))) - this.fp) * (1 - Math.exp(-7 * dt)); } this.fy = g.y; this.fant.update(dt, g.v, 0, [false, false, false, false], 0, this.fp, 0, { roll: 0, pitch: this.fp, y: 0, cae: CERO }); }
-    if (this.nf % 6 === 0) audio.fuego(yo.dano.fuego || yo.dano.muerto ? 1 : 0); this.puertas(); this.cam.sigue(yo, dt, this.pose); this.escena.update(this.pose.x, py, this.pose.z, this.s0 + c.yo.avance, fuerza); if (!(this.nf++ % 4)) this.iluminar(dt * 4); this.fx.update(dt, this.cam.cam.position); this.viento.update(this.cam.cam.position, yo.vx, yo.vz, py);
+    if (this.nf % 6 === 0 && !this.mudo) audio.fuego(yo.dano.fuego || yo.dano.muerto ? 1 : 0); this.puertas(); this.cam.sigue(yo, dt, this.pose); this.escena.update(this.pose.x, py, this.pose.z, this.s0 + c.yo.avance, fuerza); if (!(this.nf++ % 4)) this.iluminar(dt * 4); this.fx.update(dt, this.cam.cam.position); this.viento.update(this.cam.cam.position, yo.vx, yo.vz, py);
     this.tRoce -= dt;
   }
   /** Dibuja el cuadro y, si va rápido, el desenfoque encima. */
-  pinta() { const s = this.c.yo.sim, v = s.rapidez || 1; this.r.render(this.scene, this.cam.cam); this.borra.pinta(this.r, this.cam.cam, this.cam.atras ? 0 : s.rapidez, this.pose, s.vx / v, s.vz / v, this.borroso ? [0, 5, 8][this.q] : 0); }
+  pinta() { const s = this.c.yo.sim, v = s.rapidez || 1; this.r.render(this.scene, this.cam.cam); this.borra.pinta(this.r, this.cam.cam, this.cam.atras ? 0 : s.rapidez + (s.tTurbo > 0 ? 14 : 0), this.pose, s.vx / v, s.vz / v, this.borroso ? [0, 5, 8][this.q] : 0); }
   private iluminar(dt: number) {
-    const { x, y, z } = this.pose; this.luces.sigue(x, y, z, this.noche ? [[-4, 8, 3], [5, 5, -6]] : [[-2, 1.9, 9], [4, 7, -8]]); if (!(this.escena instanceof CityScene)) return;
+    const { x, y, z } = this.pose; this.luces.sigue(x, y, z, this.noche ? [[-4, 8, 3], [5, 5, -6]] : [[-2, 1.9, 9], [4, 7, -8]]); if (!(this.escena instanceof CityScene || this.escena instanceof NudoScene)) return;
     const l = this.escena.luces.cerca(x, z); if (!l) return; const s = l.map((o) => ({ o, k: Math.hypot(o.x - x, (o.y - y) * 0.6, o.z - z) - (o.r + o.g + o.b < 2.6 ? 1.5 : 0) })).sort((a, b) => a.k - b.k), f = 1 - Math.exp(-7 * dt); this.luces.neon.forEach((p, i) => { const q = s[i]?.o; if (!q) return; p.position.lerp({ x: q.x, y: q.y, z: q.z } as never, f || 1); p.color.lerp(this.tmpC.setRGB(q.r, q.g, q.b), f || 1); p.intensity = 34; });
   }
   /**
@@ -88,6 +97,13 @@ export class RaceView {
     k.Y0 = Y; k.P0 = pitch; const f = 1 - Math.exp(-22 * dt), H = s.hs, lim = (v: number, m: number) => Math.max(-m, Math.min(m, v)); k.alt += (alt - k.alt) * f; k.gp += (lim((H[2] + H[3] - H[0] - H[1]) / 5.08, 0.26) - k.gp) * f; k.gr += (lim((H[0] + H[2] - H[1] - H[3]) / 3.12, 0.3) - k.gr) * f;
     for (let i = 0; i < 4; i++) { const yi = s.y - Math.sin(s.pitch) * 1.27 * (i < 2 ? 1 : -1) + Math.sin(s.roll) * 0.78 * (i % 2 ? -1 : 1), o = Math.abs(roll) > 0.7 ? 0 : Math.max(-0.11, Math.min(0.03, H[i] - yi)) + (s.suelo ? Math.sin(k.d * 2.3 + i * 1.7) * Math.sin(k.d * 0.71 + i) * 0.011 * Math.min(1, s.rapidez / 18) : 0); k.cae[i] += (o - k.cae[i]) * f; }
   }
+  /** Llama del escape: un lengüetazo en cada cambio y chorro continuo mientras dura el turbo. */
+  private humoEscape(i: number, s: Carrera['yo']['sim'], m: CarModel, dt: number, yo: boolean) {
+    const g = this.motor[i]; g.k = Math.max(0, g.k - dt * 5); const tu = s.tTurbo > 0 ? Math.min(1, s.tTurbo * 5, (TURBO.DURA - s.tTurbo) * 9 + 0.2) : 0, k = Math.max(g.k > 0 ? Math.min(1, g.k * 1.6) : 0, tu); if (k <= 0.02 || (!yo && (s.x - this.pose.x) ** 2 + (s.z - this.pose.z) ** 2 > 6400)) return;
+    const c = g.c.r + g.c.g + g.c.b > 0.02 ? g.c : tu > 0 ? this.tmpC.setRGB(1, 0.42, 0.1) : null; if (!c) return; m.body.updateWorldMatrix(true, false); const B = m.bocas; this.escape.pon(m.body.matrixWorld, B, k, tu, c, s.vel);
+    if (this.toca && (tu > 0 || g.k > 0.7)) for (const b of B) { this.pt.set(b.x, b.y, b.z - 0.5).applyMatrix4(m.body.matrixWorld); const sn = Math.sin(s.yaw), cs = Math.cos(s.yaw); this.fx.brasas(this.pt.x, this.pt.y, this.pt.z, s.vx - sn * 9, s.vz - cs * 9, tu > 0 ? 4 : 3, s.y); }
+  }
+  private pt = new Vector3(); /** Fogonazo suelto: el motor está cortando en el tope. */ chispazo() { const g = this.motor[0]; if (g) g.k = Math.max(g.k, 0.6); }
   private rodada(i: number, s: Carrera['yo']['sim'], dt: number) {
     const hum = this.toca; void dt; const sn = Math.sin(s.yaw), cs = Math.cos(s.yaw);
     for (const w of [2, 3]) { const [x, z] = s.rueda(w), k = s.suelo && !s.volcado ? s.slip : 0; this.fx.marca(i * 4 + w, x, s.y, z, s.yaw, k > 0.22 ? k : 0); if (hum && k > 0.26) this.fx.humo(x - sn * 0.3, s.y, z - cs * 0.3, s.vx * 0.12, s.vz * 0.12, 0.75 + k * 0.7, this.noche ? 0.8 : 0.95); }
@@ -96,6 +112,7 @@ export class RaceView {
   private eventos(yo: boolean, s: Carrera['yo']['sim'], k: { vp: number; vr: number; vy: number }, i: number) {
     for (const e of s.ev) {
       if (e.t === 'golpe') { this.fx.impacto(e.x, e.y, e.z, e.nx, e.nz, e.f, s.vx, s.vz, s.y, this.pinturas[i], e.contra === 'muro' || e.contra === 'objeto', this.noche); const sn = Math.sin(s.yaw), cs = Math.cos(s.yaw), q = Math.min(3.2, e.f * 0.14); k.vp -= (e.nx * sn + e.nz * cs) * q; k.vr += (e.nx * cs - e.nz * sn) * q * 0.9; k.vy += Math.min(1.6, e.f * 0.07); if (yo) { audio.choque(e.f); this.cam.golpe(e.f); this.vibra(Math.min(120, 18 + e.f * 5)); } }
+      if (e.t === 'cambio' && s.suelo && s.vel > 7 && !s.dano.muerto) { const g = this.motor[i]; if (e.sube || s.rpm > 0.5) { g.k = e.sube ? 1 : 0.7; k.vp += e.sube ? 0.16 : -0.08; } } if (e.t === 'turbo') { k.vp -= 0.5; if (yo) { audio.turbo(); this.cam.empuje = 1; this.vibra(45); } }
       if (e.t === 'fuego' && yo) { audio.vidrio(); this.vibra([40, 30, 40]); } if (e.t === 'muere') { this.fx.explosion(s.x + Math.sin(s.yaw) * 1.3, s.y + 0.7, s.z + Math.cos(s.yaw) * 1.3, s.y, s.vx * 0.85, s.vz * 0.85); if (yo) { audio.explosion(); this.cam.golpe(20); this.vibra([120, 60, 200]); } }
       if (e.t === 'roce') { this.fx.roce(e.x, e.y, e.z, s.vx, s.vz, s.y); if (yo && this.tRoce <= 0) { this.tRoce = 0.08; audio.roce(); this.vibra(8); } }
       if (yo && e.t === 'ponchadura') { audio.ponchadura(); this.vibra([60, 40, 60]); this.cam.golpe(6); } if (yo && e.t === 'vidrio') audio.vidrio(); if (e.t === 'aterriza' && e.f > 2.5) { // polvo bajo las llantas; chispas solo si pega la panza
@@ -152,8 +169,8 @@ export class RaceView {
     b.bake((_a, _b, _c, _d, _e, _f, o) => { o[0] = o[1] = o[2] = 0.9; }); this.guias = new Mesh(b.geometry(), this.mg); this.scene.add(this.guias);
   }
   dispose() {
-    audio.fuego(0); this.borra.dispose(); this.viento.malla.geometry.dispose(); (this.viento.malla.material as MeshBasicMaterial).dispose();
-    if (this.escena instanceof CityScene) this.scene.remove(this.escena.group); else this.escena.dispose(); for (const m of this.autos) m.dispose(); this.fant?.dispose(); this.guias?.geometry.dispose(); this.mg.dispose();
+    audio.fuego(0); this.borra.dispose(); this.escape.dispose(); this.viento.malla.geometry.dispose(); (this.viento.malla.material as MeshBasicMaterial).dispose();
+    if (this.escena instanceof CityScene || this.escena instanceof NudoScene) this.scene.remove(this.escena.group); else this.escena.dispose(); for (const m of this.autos) m.dispose(); this.fant?.dispose(); this.guias?.geometry.dispose(); this.mg.dispose();
     for (const g of [this.fx.group, this.traf.group, this.puerta]) g.traverse((o) => { const m = o as Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as MeshBasicMaterial).dispose?.(); } });
   }
   get autosModel() { return this.autos; }
