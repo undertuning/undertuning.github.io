@@ -17,7 +17,7 @@ self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(A
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith('undertuning-')&&n!==V).map(n=>caches.delete(n)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{const r=e.request,u=new URL(r.url);if(r.method!=='GET'||u.origin!==location.origin)return;
 if(r.mode==='navigate'){e.respondWith(fetch(r).catch(()=>caches.match('./index.html')));return;}
-e.respondWith(caches.match(r,{ignoreSearch:true}).then(c=>c||fetch(r)));});
+e.respondWith(caches.match(r,{ignoreSearch:true,ignoreVary:true}).then(c=>c||fetch(r)));});
 `);
     },
   };
