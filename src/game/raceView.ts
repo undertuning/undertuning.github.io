@@ -19,6 +19,7 @@ import { CamaraCarrera } from './camera';
 import { entorno, LucesCoche } from './envmap';
 import { Desenfoque, Viento } from './desenfoque';
 import { FuegoEscape } from './escape';
+import { lumbre } from './materials';
 import { Efectos } from './fx';
 import { L, MeshBuilder, RGB, V3 } from './meshbuilder';
 import { worldMaterial } from './materials';
@@ -36,7 +37,7 @@ function levantaNudo(r: WebGLRenderer) { return (obra ??= (() => { const o = { v
 
 /** Dibuja una Carrera: escenario, coches, tráfico, efectos, cámara y sonido. No decide nada del juego. */
 export class RaceView {
-  scene = new Scene(); cam = new CamaraCarrera(); fx: Efectos; escena!: Escena3D; private luces: LucesCoche; private autos: CarModel[] = []; private traf!: TraficoModel; private fant: CarModel | null = null; private puerta = new Group(); private guias: Mesh | null = null; private cpVisto = -1; private tHumo = 0; private toca = false; private noche: boolean; private tmpC = new Color(); private pinturas: Color[] = []; private motor: { k: number; c: Color; /** Fogonazo grande, de soltar y pisar. */ g: number }[] = []; private muelle: { p: number; r: number; y: number; vp: number; vr: number; vy: number; Y: number; V: number; Y0: number; P: number; Q: number; P0: number; alt: number; gp: number; gr: number; cae: number[]; vive: boolean; d: number; prox: number }[] = []; private pose = { x: 0, y: 0, z: 0, yaw: 0 }; private mg = worldMaterial(); private tRoce = 0; private borra = new Desenfoque(); private viento: Viento; private escape = new FuegoEscape(); borroso = true; /** Sin sonido ni vibración: carrera de fondo del menú. */ mudo = false; fantVisible = false; private fy = 0; private fp = 0; private nf = 0;
+  scene = new Scene(); cam = new CamaraCarrera(); fx: Efectos; escena!: Escena3D; private luces: LucesCoche; private autos: CarModel[] = []; private traf!: TraficoModel; private fant: CarModel | null = null; private puerta = new Group(); private guias: Mesh | null = null; private cpVisto = -1; private tHumo = 0; private toca = false; private noche: boolean; private tmpC = new Color(); private pinturas: Color[] = []; private motor: { /** Fuerza de la flama ahora. */ k: number; /** Explosión grande al volver a pisar. */ g: number; /** Segundos que la flama se sostiene. */ fijo: number; /** Tronidos pendientes, en segundos. */ cola: number[]; /** Sacudida de la carrocería. */ tem: number; a: number[]; c: Color }[] = []; private muelle: { p: number; r: number; y: number; vp: number; vr: number; vy: number; Y: number; V: number; Y0: number; P: number; Q: number; P0: number; alt: number; gp: number; gr: number; cae: number[]; vive: boolean; d: number; prox: number }[] = []; private pose = { x: 0, y: 0, z: 0, yaw: 0 }; private mg = worldMaterial(); private tRoce = 0; private borra = new Desenfoque(); private viento: Viento; private escape = new FuegoEscape(); borroso = true; /** Sin sonido ni vibración: carrera de fondo del menú. */ mudo = false; fantVisible = false; private fy = 0; private fp = 0; private nf = 0;
   constructor(private r: WebGLRenderer, public c: Carrera, private q: Nivel, private setupFant?: Setup) { this.noche = c.cfg.track.id !== 'puente'; this.luces = new LucesCoche(this.noche ? 'noche' : 'atardecer'); this.fx = new Efectos(this.noche); this.fx.ojo = this.cam.cam.quaternion; this.viento = new Viento(this.noche); }
 
   async prepara(prog: (p: number) => void) {
@@ -65,7 +66,7 @@ export class RaceView {
   private get centro() { return this.foco ? this.c.corredores[this.foco].sim : this.pose; }
   frame(dt: number, fuerza = false) {
     const c = this.c, a = c.alfa, yo = c.yo.sim; let py = 0; this.toca = (this.tHumo -= dt) <= 0; if (this.toca) this.tHumo = 0.045;
-    this.escape.empieza(dt); c.corredores.forEach((x, i) => {
+    lumbre.limpia(); this.escape.empieza(dt); c.corredores.forEach((x, i) => {
       const s = x.sim, m = this.autos[i], p = c.prev[i] ?? s, X = lerp(p.x, s.x, a), Y = lerp(p.y, s.y, a), Z = lerp(p.z, s.z, a), yaw = p.yaw + wrapAngle(s.yaw - p.yaw) * a; m.root.position.set(X, Y, Z); 
       if (x === c.yo) { Object.assign(this.pose, { x: X, y: Y, z: Z, yaw }); py = Y; }
       const lean = Math.max(-0.095, Math.min(0.095, s.yawRate * s.vel * 0.0058)), dive = Math.max(-0.046, Math.min(0.052, -s.accel * 0.0038)); // carrocería: hacia dónde la lleva el peso; llega ahí con resorte y se pasa un poco
@@ -73,13 +74,13 @@ export class RaceView {
       k.vp += (190 * (dive - k.p) - 11 * k.vp) * h; k.vr += (150 * (-lean - k.r) - 9.5 * k.vr) * h; k.vy += (-240 * k.y - 13 * k.vy) * h; k.p += k.vp * h; k.r += k.vr * h; k.y += k.vy * h; // la carrocería cabecea y se ladea con cada golpe
       const q = c.prev[i], roll = q ? q.r + wrapAngle(s.roll - q.r) * a : s.roll, pitch = q ? lerp(q.p, s.pitch, a) : s.pitch, piso = q ? lerp(q.g, s.piso, a) : s.piso; this.suspension(k, s, Y, pitch, roll, Y - piso, dt);
       const alza = (1 - Math.cos(roll)) * 0.39 + (Math.abs(roll) > 0.6 ? Math.abs(Math.sin(roll)) * 0.35 : 0); // de lado o de techo, la lámina descansa sobre el piso
-      this.motor[i] ??= { k: 0, g: 0, c: new Color(piezaDe(x.setup, 'flama').color!) };
+      this.motor[i] ??= { k: 0, g: 0, fijo: 0, cola: [], tem: 0, a: [0, 0, 0], c: new Color(piezaDe(x.setup, 'flama').color!) };
       m.root.rotation.set(0, yaw, 0); m.update(dt, s.vel, -s.steer * (s.derrape ? -0.45 : 1) * Math.max(0.12, 0.5 - Math.abs(s.vel) * 0.006), s.ponchadas, roll + k.r, k.P + k.p, k.Y - Y + alza, { roll, pitch, y: alza, cae: k.cae }); m.apoya(k.alt, k.gp, k.gr);
       m.setFaros(!s.volcado && !s.dano.muerto); m.freno(s.frenando); if (s.ponchadas.some(Boolean) && Math.abs(s.vel) > 6) m.body.position.y += Math.sin(performance.now() * 0.05) * 0.012;
-      m.body.position.y += Math.max(-0.05, k.y);
+      m.body.position.y += Math.max(-0.05, k.y); this.tiembla(i, s, m, dt);
       if (i !== this.foco) { const O = this.centro, d = (X - O.x) ** 2 + (Z - O.z) ** 2; m.detalle(d > 1200 ? 2 : d > 120 || !this.q ? 1 : 0); m.root.visible = d < 260000; } else { m.detalle(this.q ? 0 : 1); m.root.visible = true; }
       m.syncDamage(s.dano, (o, slot) => this.suelta(m, o, slot, s)); m.abolla(); this.eventos(x === c.yo && !this.mudo, s, k, i); this.rodada(i, s, dt); this.humoEscape(i, s, m, dt, x === c.yo);
-    }); this.escape.termina();
+    }); this.escape.termina(this.cam.cam.position);
     const O = this.centro; this.traf.update(c.trafico.v, O.x, O.z, [330, 470, 620][this.q], this.escena instanceof CityScene ? this.escena.parados : undefined);
     if (this.fant && c.cfg.fantasma) { const g = enFantasma(c.cfg.fantasma, Math.max(0, c.t)); this.fant.root.visible = this.fantVisible = !g.fin && c.estado !== 'fin'; this.fant.root.position.set(g.x, g.y, g.z); this.fant.root.rotation.y = g.yaw; if (dt > 0) { const vy = Math.max(-9, Math.min(9, (g.y - this.fy) / dt)); this.fp += (Math.max(-0.24, Math.min(0.24, -Math.atan2(vy, Math.max(9, g.v)))) - this.fp) * (1 - Math.exp(-7 * dt)); } this.fy = g.y; this.fant.update(dt, g.v, 0, [false, false, false, false], 0, this.fp, 0, { roll: 0, pitch: this.fp, y: 0, cae: CERO }); }
     if (this.nf % 6 === 0 && !this.mudo) audio.fuego(yo.dano.fuego || yo.dano.muerto ? 1 : 0); this.puertas(); this.cam.sigue(yo, dt, this.pose); this.escena.update(O.x, this.foco ? O.y : py, O.z, this.s0 + c.corredores[this.foco].avance, fuerza); if (!(this.nf++ % 4) || fuerza) this.iluminar(fuerza ? 0 : dt * 4); this.fx.update(dt, this.cam.cam.position); this.viento.update(this.cam.cam.position, yo.vx, yo.vz, py);
@@ -102,23 +103,37 @@ export class RaceView {
     k.Y0 = Y; k.P0 = pitch; const f = 1 - Math.exp(-22 * dt), H = s.hs, lim = (v: number, m: number) => Math.max(-m, Math.min(m, v)); k.alt += (alt - k.alt) * f; k.gp += (lim((H[2] + H[3] - H[0] - H[1]) / 5.08, 0.26) - k.gp) * f; k.gr += (lim((H[0] + H[2] - H[1] - H[3]) / 3.12, 0.3) - k.gr) * f;
     for (let i = 0; i < 4; i++) { const yi = s.y - Math.sin(s.pitch) * 1.27 * (i < 2 ? 1 : -1) + Math.sin(s.roll) * 0.78 * (i % 2 ? -1 : 1), o = Math.abs(roll) > 0.7 ? 0 : Math.max(-0.11, Math.min(0.03, H[i] - yi)) + (s.suelo ? Math.sin(k.d * 2.3 + i * 1.7) * Math.sin(k.d * 0.71 + i) * 0.011 * Math.min(1, s.rapidez / 18) : 0); k.cae[i] += (o - k.cae[i]) * f; }
   }
-  /** Llama del escape: un lengüetazo en cada cambio y chorro continuo mientras dura el turbo. */
+  /** La carrocería vibra con el motor: apenas en ralentí, más en el tope y una sacudida por cada tronido. */
+  private tiembla(i: number, s: Carrera['yo']['sim'], m: CarModel, dt: number) {
+    const g = this.motor[i], R = () => Math.random() - 0.5; g.tem = Math.max(0, g.tem - dt * 5.5); if (s.dano.muerto || dt <= 0) return; const q = Math.min(1, s.rpm), tu = s.tTurbo > 0 ? 0.3 : 0, F = 0.1 * (1 - Math.min(1, Math.abs(s.vel) / 6)) + Math.max(0, q - 0.88) * 2 + tu + g.tem, f = 1 - Math.exp(-46 * dt);
+    g.a[0] += (R() * 0.026 * F - g.a[0]) * f; g.a[1] += (R() * 0.03 * F - g.a[1]) * f; g.a[2] += (R() * 0.022 * F - g.a[2]) * f; m.body.position.y += g.a[0]; m.body.rotation.z += g.a[1]; m.body.rotation.x += g.a[2];
+  }
+  /** Agenda tronidos disparejos, como un motor con corte de encendido: cada uno es un fogonazo de ~70 ms. */
+  private agenda(i: number, n: number, ya = 0) { const g = this.motor[i]; if (!g) return; let t = ya; g.cola.length = 0; for (let q = 0; q < n; q++) { g.cola.push(t); t += 0.085 + Math.random() * 0.15; } }
+  /** Flama del escape: ráfagas al cortar y al soltar, flama sostenida al volver a pisar y chorro con el turbo. */
   private humoEscape(i: number, s: Carrera['yo']['sim'], m: CarModel, dt: number, yo: boolean) {
-    const g = this.motor[i]; g.k = Math.max(0, g.k - dt * 5); g.g = Math.max(0, g.g - dt * 3.4); const tu = s.tTurbo > 0 ? Math.min(1, s.tTurbo * 5, (TURBO.DURA - s.tTurbo) * 9 + 0.2) : 0, k = Math.max(g.k > 0 ? Math.min(1, g.k * 1.6) : 0, tu); if (k <= 0.02 || (!yo && (s.x - this.centro.x) ** 2 + (s.z - this.centro.z) ** 2 > 6400)) return;
+    const g = this.motor[i]; g.k = Math.max(0, g.k - dt * 11); g.g = Math.max(0, g.g - dt * 2.2); if (g.fijo > 0) { g.fijo -= dt; g.k = Math.max(g.k, 0.72 + Math.random() * 0.28); g.tem = Math.max(g.tem, 0.55); }
+    for (let q = 0; q < g.cola.length; q++) g.cola[q] -= dt; if (g.cola.length && g.cola[0] <= 0) { g.cola.shift(); if (!s.dano.muerto) { const f = 0.62 + Math.random() * 0.38; g.k = Math.max(g.k, f); g.tem = Math.max(g.tem, 0.45 + f * 0.5); if (yo && !this.mudo) { audio.petardeo(0.3 + f * 0.25); this.cam.golpe(0.5); } } }
+    const tu = s.tTurbo > 0 ? Math.min(1, s.tTurbo * 5, (TURBO.DURA - s.tTurbo) * 9 + 0.2) : 0, k = Math.max(Math.min(1, g.k), tu); if (k <= 0.03 || (!yo && (s.x - this.centro.x) ** 2 + (s.z - this.centro.z) ** 2 > 6400)) return;
     const c = g.c.r + g.c.g + g.c.b > 0.02 ? g.c : tu > 0 ? this.tmpC.setRGB(1, 0.42, 0.1) : null; if (!c) return; m.body.updateWorldMatrix(true, false); const B = m.bocas; this.escape.pon(m.body.matrixWorld, B, k, tu, c, s.vel, g.g);
     if (this.toca && (tu > 0 || g.k > 0.7)) for (const b of B) { this.pt.set(b.x + Math.sin(b.giro ?? 0) * 0.4, b.y, b.z - Math.cos(b.giro ?? 0) * 0.5).applyMatrix4(m.body.matrixWorld); const sn = Math.sin(s.yaw), cs = Math.cos(s.yaw); this.fx.brasas(this.pt.x, this.pt.y, this.pt.z, s.vx - sn * 9, s.vz - cs * 9, tu > 0 ? 4 : 3 + Math.round(g.g * 7), s.y); }
   }
-  private pt = new Vector3(); /** Fogonazo suelto: el motor está cortando en el tope. */ chispazo() { const g = this.motor[0]; if (g) g.k = Math.max(g.k, 0.6); }
+  private pt = new Vector3(); /** Fogonazo suelto: el motor está cortando en el tope. */ chispazo() { const g = this.motor[0]; if (g && !g.cola.length) this.agenda(0, 2); }
+  /** Humo pendiente de salir por llanta: se cuenta por tiempo para que salga igual a 30 y a 120 cuadros. */ private tLl: number[] = [];
   private rodada(i: number, s: Carrera['yo']['sim'], dt: number) {
     const hum = this.toca; void dt; const sn = Math.sin(s.yaw), cs = Math.cos(s.yaw);
-    for (const w of [2, 3]) { const [x, z] = s.rueda(w), k = s.suelo && !s.volcado ? s.slip : 0; this.fx.marca(i * 4 + w, x, s.y, z, s.yaw, k > 0.22 ? k : 0); if (hum && k > 0.26) this.fx.humo(x - sn * 0.3, s.y, z - cs * 0.3, s.vx * 0.12, s.vz * 0.12, 0.75 + k * 0.7, this.noche ? 0.8 : 0.95); }
-    if (hum) { for (let w = 0; w < 4; w++) if (s.ponchadas[w] && s.rapidez > 9 && s.suelo) { const [x, z] = s.rueda(w); this.fx.chispas(x, s.y + 0.08, z, 2, s.vx * 0.5, s.vz * 0.5, s.y); } const D = s.dano, X = s.x + sn * 1.4, Z = s.z + cs * 1.4, lejos = (X - this.centro.x) ** 2 + (Z - this.centro.z) ** 2 > 8100; if (D.humo > 0 && !lejos && Math.random() < 0.25 + D.humo * 0.6) for (let q = 0; q < (D.humo > 0.6 ? 2 : 1); q++) this.fx.humo(X + (Math.random() - 0.5) * 0.9, s.y + 0.85, Z, s.vx * 0.94, s.vz * 0.94, 0.4 + D.humo * 0.36, 0.55 - D.humo * 0.45, 4.6); if ((D.fuego || D.muerto) && !lejos) for (let q = 0; q < (D.muerto ? 4 : 3); q++) this.fx.fuego(X, s.y + 0.85, Z, s.vx * 0.88, s.vz * 0.88, D.muerto ? 2 : 1.25 + (20 - D.vida) * 0.035); }
+    for (const w of [2, 3]) {
+      const [x, z] = s.rueda(w), k = s.suelo && !s.volcado ? s.slip : 0, lado = w === 2 ? 1 : -1; this.fx.marca(i * 4 + w, x, s.y, z, s.yaw, k > 0.22 ? k : 0);
+      if (k > 0.2 && dt > 0 && (i === this.foco || (x - this.centro.x) ** 2 + (z - this.centro.z) ** 2 < 3600)) { const q = (this.tLl[i * 2 + w - 2] ?? 0) + dt * (16 + 26 * Math.min(1, k)) * (i === this.foco ? 1 : 0.5) * (0.45 + 0.55 * this.fx.factor); let n = Math.floor(q); this.tLl[i * 2 + w - 2] = q - n; while (n-- > 0) { const e = Math.random() * dt; this.fx.derrape(x - sn * 0.2 - s.vx * e, s.y, z - cs * 0.2 - s.vz * e, s.vx, s.vz, Math.min(1, k), lado, this.noche); } }
+    }
+    if (hum) { for (let w = 0; w < 4; w++) if (s.ponchadas[w] && s.rapidez > 9 && s.suelo) { const [x, z] = s.rueda(w); this.fx.chispas(x, s.y + 0.08, z, 2, s.vx * 0.5, s.vz * 0.5, s.y); } const D = s.dano, X = s.x + sn * 1.4, Z = s.z + cs * 1.4, lejos = (X - this.centro.x) ** 2 + (Z - this.centro.z) ** 2 > 8100; if (D.humo > 0 && !lejos && Math.random() < 0.25 + D.humo * 0.6) for (let q = 0; q < (D.humo > 0.6 ? 2 : 1); q++) this.fx.humo(X + (Math.random() - 0.5) * 0.9, s.y + 0.85, Z, s.vx * 0.94, s.vz * 0.94, 0.4 + D.humo * 0.36, 0.55 - D.humo * 0.45, 4.6); if ((D.fuego || D.muerto) && !lejos) for (let q = 0; q < (D.muerto ? 3 : 2); q++) this.fx.fuego(X, s.y + 0.82, Z, s.vx * 0.9, s.vz * 0.9, D.muerto ? 1.5 : 0.9 + (20 - D.vida) * 0.022); }
+    if (s.dano.fuego || s.dano.muerto) { const f = 0.75 + 0.3 * Math.random(); lumbre.suma(s.x + sn * 1.5, s.y + 1.5, s.z + cs * 1.5, s.dano.muerto ? 6 : 4.6, 1.15 * f, 0.52 * f, 0.16 * f); }
   }
   private eventos(yo: boolean, s: Carrera['yo']['sim'], k: { vp: number; vr: number; vy: number }, i: number) {
     for (const e of s.ev) {
       if (e.t === 'golpe') { this.fx.impacto(e.x, e.y, e.z, e.nx, e.nz, e.f, s.vx, s.vz, s.y, this.pinturas[i], e.contra === 'muro' || e.contra === 'objeto', this.noche); const sn = Math.sin(s.yaw), cs = Math.cos(s.yaw), q = Math.min(3.2, e.f * 0.14); k.vp -= (e.nx * sn + e.nz * cs) * q; k.vr += (e.nx * cs - e.nz * sn) * q * 0.9; k.vy += Math.min(1.6, e.f * 0.07); if (yo) { audio.choque(e.f); this.cam.golpe(e.f); this.vibra(Math.min(120, 18 + e.f * 5)); } }
-      if ((e.t === 'pisa' || e.t === 'suelta') && yo) { const g = this.motor[i], p = e.t === 'pisa'; g.k = Math.max(g.k, p ? 1.35 : 0.55 * e.f); if (p) { g.g = e.f; k.vp -= 0.24 * e.f; this.vibra(25); audio.trueno(e.f); } else audio.petardeo(0.45 * e.f); }
-      if (e.t === 'cambio' && s.suelo && s.vel > 7 && !s.dano.muerto) { const g = this.motor[i]; if (e.sube || s.rpm > 0.5) { g.k = e.sube ? 1 : 0.7; k.vp += e.sube ? 0.16 : -0.08; } } if (e.t === 'turbo') { k.vp -= 0.5; if (yo) { audio.turbo(); this.cam.empuje = 1; this.vibra(45); } }
+      if ((e.t === 'pisa' || e.t === 'suelta') && yo) { const g = this.motor[i], p = e.t === 'pisa'; if (p) { g.cola.length = 0; g.k = 1; g.g = e.f; g.fijo = 0.14 + 0.3 * e.f; g.tem = 1; k.vp -= 0.24 * e.f; this.cam.golpe(2 + 2 * e.f); this.vibra(25); audio.trueno(e.f); } else this.agenda(i, 2 + Math.round(e.f * 4)); }
+      if (e.t === 'cambio' && s.suelo && s.vel > 7 && !s.dano.muerto) { const g = this.motor[i]; if (e.sube || s.rpm > 0.5) { g.k = e.sube ? 1 : 0.7; g.fijo = Math.max(g.fijo, e.sube ? 0.06 : 0); g.tem = Math.max(g.tem, 0.7); k.vp += e.sube ? 0.16 : -0.08; } } if (e.t === 'turbo') { k.vp -= 0.5; if (yo) { audio.turbo(); this.cam.empuje = 1; this.vibra(45); } }
       if (e.t === 'fuego' && yo) { audio.vidrio(); this.vibra([40, 30, 40]); } if (e.t === 'muere') { this.fx.explosion(s.x + Math.sin(s.yaw) * 1.3, s.y + 0.7, s.z + Math.cos(s.yaw) * 1.3, s.y, s.vx * 0.85, s.vz * 0.85); if (yo) { audio.explosion(); this.cam.golpe(20); this.vibra([120, 60, 200]); } }
       if (e.t === 'roce') { this.fx.roce(e.x, e.y, e.z, s.vx, s.vz, s.y); if (yo && this.tRoce <= 0) { this.tRoce = 0.08; audio.roce(); this.vibra(8); } }
       if (yo && e.t === 'ponchadura') { audio.ponchadura(); this.vibra([60, 40, 60]); this.cam.golpe(6); } if (yo && e.t === 'vidrio') audio.vidrio(); if (e.t === 'aterriza' && e.f > 2.5) { // polvo bajo las llantas; chispas solo si pega la panza

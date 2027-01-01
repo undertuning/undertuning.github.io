@@ -1,0 +1,11 @@
+<!doctype html><meta charset=utf-8><base href="/"><body style="margin:0"><canvas id=c></canvas><script type=module>
+// Vistas ortogonales con cuadrícula de 0.02 (largo = 1) de un coche crudo que mira a +z: ?f=/_t/x.glb&v=frente|atras|lado&x0=&x1=&y0=&y1=
+import * as T from 'three'; import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'; import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+const q=new URLSearchParams(location.search),L=new GLTFLoader();L.setMeshoptDecoder(MeshoptDecoder);const g=await L.loadAsync(q.get('f'));const r=new T.WebGLRenderer({canvas:c,antialias:true,preserveDrawingBuffer:true});
+const v=q.get('v')??'frente',N=(k,d)=>+(q.get(k)??d),x0=N('x0',-.23),x1=N('x1',.23),y0=N('y0',0),y1=N('y1',.26),W=1200,H=Math.round(W*(y1-y0)/(x1-x0));r.setSize(W,H);
+const s=new T.Scene();s.background=new T.Color(0x667788);s.add(new T.HemisphereLight(0xffffff,0x8888aa,2.6));const d=new T.DirectionalLight(0xffffff,1.6);d.position.set(1,2,3);s.add(d);g.scene.traverse(o=>{if(o.isMesh){o.material.metalness=0;o.material.roughness=.8}});s.add(g.scene);
+const k=new T.OrthographicCamera(x0,x1,y1,y0,.01,9);if(v==='frente'){k.position.set(0,0,3);k.rotation.y=0}else if(v==='atras'){k.position.set(0,0,-3);k.rotation.y=Math.PI}else{k.position.set(3,0,0);k.rotation.y=Math.PI/2}
+r.render(s,k);const o=document.createElement('canvas');o.width=W;o.height=H;o.style.cssText='position:absolute;left:0;top:0';document.body.append(o);const t=o.getContext('2d');t.font='13px sans-serif';const X=a=>(a-x0)/(x1-x0)*W,Y=a=>(y1-a)/(y1-y0)*H;
+for(let i=-50;i<=50;i++){const a=i*.02;const m=i%5===0;t.strokeStyle=m?'rgba(255,40,40,.8)':'rgba(0,0,0,.35)';t.beginPath();t.moveTo(X(a),0);t.lineTo(X(a),H);t.moveTo(0,Y(a));t.lineTo(W,Y(a));t.stroke();t.fillStyle='#ff0';if(a>x0&&a<x1)t.fillText(a.toFixed(2),X(a)+2,12);if(a>y0&&a<y1)t.fillText(a.toFixed(2),2,Y(a)-2)}
+window.ready=true;
+</script>

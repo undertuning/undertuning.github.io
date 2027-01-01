@@ -30,9 +30,9 @@ export function ruedaFabrica(m: Modelo, lod: number, llanta: string, diam: numbe
 const listos = new Map<string, Modelo>(), enCurso = new Map<string, Promise<Modelo | null>>();
 export const modelo = (id?: string) => (id ? listos.get(id) : undefined);
 
-const tex = async (u: string, srgb: boolean) => { const t = await new TextureLoader().loadAsync(u); t.flipY = false; if (srgb) t.colorSpace = SRGBColorSpace; t.minFilter = LinearMipmapLinearFilter; t.anisotropy = 4; return t; };
-const uvs = (u: Uint16Array, n: number, z: number) => { const o = new Float32Array(n * 4); for (let i = 0; i < n; i++) { o[i * 4] = u[i * 2] / 65535; o[i * 4 + 1] = u[i * 2 + 1] / 65535; o[i * 4 + 2] = z; } return o; };
-const p16 = (v: Int16Array) => Float32Array.from(v, (x) => x / 4000);
+export const tex = async (u: string, srgb: boolean) => { const t = await new TextureLoader().loadAsync(u); t.flipY = false; if (srgb) t.colorSpace = SRGBColorSpace; t.minFilter = LinearMipmapLinearFilter; t.anisotropy = 4; return t; };
+export const uvs = (u: Uint16Array, n: number, z: number) => { const o = new Float32Array(n * 4); for (let i = 0; i < n; i++) { o[i * 4] = u[i * 2] / 65535; o[i * 4 + 1] = u[i * 2 + 1] / 65535; o[i * 4 + 2] = z; } return o; };
+export const p16 = (v: Int16Array) => Float32Array.from(v, (x) => x / 4000);
 
 /** Descarga ~200 KB una sola vez por coche. Si falla, el juego usa la carrocería procedural. */
 export function cargaModelo(id: string): Promise<Modelo | null> {

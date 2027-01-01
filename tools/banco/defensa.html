@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><base href="/"><style>body{margin:0}canvas{display:block}</style><script type="module">
+// Coche con sus defensas: ?auto=kaiju_gt&del=fauces&tra=marea&a=0.6 (giro) &d=5.2 (distancia) &y=1.3 &pintura=paint_fabrica &sin=1 (sin defensas) &mini=del|tra
+import { WebGLRenderer, Scene, OrthographicCamera, PerspectiveCamera, Color, Box3, Vector3 } from 'three';
+import { CarModel } from '/src/car/carModel.ts'; import { cargaCoche } from '/src/car/carga.ts'; import { DEFAULT_SETUP } from '/src/tuning/setup.ts'; import { LucesCoche, entorno } from '/src/game/envmap.ts'; import { PIEZAS } from '/src/tuning/catalog.ts';
+const q = new URLSearchParams(location.search), mini = q.get('mini'), W = mini ? 360 : +(q.get('w') ?? 800), H = mini ? 240 : +(q.get('h') ?? 460), r = new WebGLRenderer({ antialias: true, alpha: !!mini, preserveDrawingBuffer: true }); r.setSize(W, H); if (mini) r.setClearColor(0, 0); document.body.append(r.domElement);
+const s = structuredClone(DEFAULT_SETUP), P = s.piezas, au = q.get('auto') ?? 'kaiju_gt'; P.carroceria = 'auto_' + au; P.pintura = q.get('pintura') ?? 'paint_fabrica'; P.neon = 'neon_apagado'; P.vinil = 'vinil_nada'; P.rines = q.get('rin') ?? 'rin_fabrica'; P.colorRines = 'rincolor_fabrica';
+for (const [k, n] of [['defensaDelantera', 'del'], ['defensaTrasera', 'tra']]) { const f = q.get(n) ?? 'serie'; P[k] = PIEZAS.find((p) => p.slot === k && p.forma === f && (f === 'serie' || p.auto === au)).id; }
+await cargaCoche(s, true); const e = new Scene(); if (!mini) e.background = new Color(0x4a4456); const m = new CarModel(s, q.has('ligero')); m.setNoche(0); m.detalle(+(q.get('lod') ?? 0)); e.add(m.root, new LucesCoche('garaje')); e.environment = entorno(r, 'garaje'); e.environmentIntensity = 1.3; if (q.has('sin')) for (const k in m.pieces) m.pieces[k].visible = false;
+const a = +(q.get('a') ?? .6), c = new PerspectiveCamera(mini ? 20 : 30, W / H, 0.05, 60);
+if (mini) { const o = m.pieces[mini === 'del' ? 'defensaDelantera' : 'defensaTrasera'], b = new Box3().setFromObject(o), v = b.getCenter(new Vector3()); for (const x of m.root.children) x.visible = x === m.body; for (const x of m.body.children) x.visible = x === o; const S = mini === 'del' ? 1 : -1; c.position.set(v.x + 3 * .55 * S, v.y + 1.6, v.z + S * 6.2); c.lookAt(v); c.fov = 12.5; c.updateProjectionMatrix(); }
+else { const d = +(q.get('d') ?? 5.6), z = +(q.get('z') ?? 0); c.position.set(Math.sin(a) * d, +(q.get('y') ?? 1.25), Math.cos(a) * d + z); c.lookAt(0, +(q.get('ty') ?? .55), z); }
+let C = c; if (q.has('orto')) { const S = q.get('orto') === 'tra' ? -1 : 1; C = new OrthographicCamera(-1, 1, 1, 0, .1, 20); C.position.set(0, 0, 8 * S); C.rotation.y = S < 0 ? Math.PI : 0; } // x de -1 a 1 m, y de 0 a 1 m
+r.render(e, C); r.render(e, C); window.m = m; window.ready = true;
+</script>

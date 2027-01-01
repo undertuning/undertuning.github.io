@@ -1,8 +1,10 @@
-// Convierte los GLB de Tripo en coches ligeros: node convierte.mjs <carpeta con los .glb>
+// Convierte los GLB de Tripo en coches ligeros: node convierte.mjs <carpeta con los .glb> [id,id]
+// Los coches con línea de corte (corte.mjs) salen sin defensas; las originales van aparte en public/autos/piezas.
 // Salida: public/autos/<id>.bin (cuerpo con 3 niveles de detalle + rueda), <id>.webp (color 1024) y <id>-m.webp (máscaras 512).
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import sharp from 'sharp';
 import { MeshoptSimplifier as S } from 'meshoptimizer';
+import { CORTE, separa } from './corte.mjs';
 import { leeGLB } from './lee.mjs';
 
 /** largo en metros, color de pintura original y cajas de luces [|x| min, max, y min, max, regla] en unidades del modelo (largo = 1). */
@@ -16,10 +18,10 @@ const A = {
   shogun_evo: { l: 4.35, pl: 0.114, p: [138, 30, 180], tol: 70, del: [[0.078, 0.19, 0.135, 0.175, 'claro'], [0.11, 0.168, 0.068, 0.118, 'claro']], tra: [[0.125, 0.2, 0.162, 0.21, 'rojo']] },
   cometa_67: { l: 4.6, pl: 0.118, p: [28, 48, 92], tol: 38, del: [[0.15, 0.2, 0.118, 0.162, 'claro'], [0.07, 0.108, 0.118, 0.16, 'claro']], tra: [[0.05, 0.158, 0.144, 0.162, 'pardo']] },
 };
-const src = process.argv[2], out = new URL('../../public/autos/', import.meta.url).pathname; mkdirSync(out, { recursive: true }); await S.ready;
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ficha = {};
+const src = process.argv[2], out = new URL('../../public/autos/', import.meta.url).pathname; mkdirSync(`${out}piezas`, { recursive: true }); await S.ready; const SOLO = process.argv[3]?.split(',');
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ficha = SOLO && existsSync(`${out}fichas.json`) ? JSON.parse(readFileSync(`${out}fichas.json`, 'utf8')) : {};
 
-for (const [id, c] of Object.entries(A)) {
+for (const [id, c] of Object.entries(A)) { if (SOLO && !SOLO.includes(id)) continue;
   const g = leeGLB(`${src}/${id}.glb`), { pos, uv } = g; let { idx } = g;
   if (id === 'sakura_r') for (let i = 0; i < pos.length; i += 3) { const x = pos[i]; pos[i] = pos[i + 2]; pos[i + 2] = -x; } // venía de lado
   // --- 1. ruedas: piezas sueltas que caben en un cilindro; las pegadas a la carrocería se recortan
@@ -39,7 +41,7 @@ for (const [id, c] of Object.entries(A)) {
   const compacta = (I, off, k) => { const m = new Map(), v = [], t = [], o = new Uint32Array(I.length); for (let i = 0; i < I.length; i++) { const a = I[i], q = `${Math.round((pos[a * 3] - off[0]) * k * 2000)},${Math.round((pos[a * 3 + 1] - off[1]) * k * 2000)},${Math.round((pos[a * 3 + 2] - off[2]) * k * 2000)},${Math.round(uv[a * 2] * 2048)},${Math.round(uv[a * 2 + 1] * 2048)}`; let n = m.get(q); if (n === undefined) { m.set(q, (n = v.length / 3)); v.push((pos[a * 3] - off[0]) * k, (pos[a * 3 + 1] - off[1]) * k, (pos[a * 3 + 2] - off[2]) * k); t.push(uv[a * 2], uv[a * 2 + 1]); } o[i] = n; } const L = []; for (let i = 0; i < o.length; i += 3) if (o[i] !== o[i + 1] && o[i + 1] !== o[i + 2] && o[i] !== o[i + 2]) L.push(o[i], o[i + 1], o[i + 2]); return { v: Float32Array.from(v), t: Float32Array.from(t), i: Uint32Array.from(L) }; };
   const simp = (m, tris, err) => { let [i, e] = S.simplifyWithAttributes(m.i, m.v, 3, m.t, 2, [0.35, 0.35], null, tris * 3, err, ['Permissive', 'Prune']); if (i.length > tris * 3 * 1.35) [i, e] = S.simplify(m.i, m.v, 3, tris * 3, 0.2, ['Permissive', 'Prune']); return [i, e]; };
   const B = compacta(cuerpo, [0, 0, 0], esc), lods = [[8000, 0.02], [3000, 0.05], [1100, 0.12]].map(([n, e]) => simp(B, n, e)), Rm = compacta(rueda, [wx, er.y, er.z], esc), rl = [[900, 0.03], [260, 0.12]].map(([n, e]) => simp(Rm, n, e));
-  const poda = (m, L) => { const u = new Map(), v = [], t = []; const O = L.map((I) => Uint16Array.from(I, (a) => { let n = u.get(a); if (n === undefined) { u.set(a, (n = u.size)); v.push(m.v[a * 3], m.v[a * 3 + 1], m.v[a * 3 + 2]); t.push(m.t[a * 2], m.t[a * 2 + 1]); } return n; })); return { v, t, O, n: u.size }; }, Bp = poda(B, lods.map((x) => x[0])), Rp = poda(Rm, rl.map((x) => x[0]));
+  const poda = (m, L) => { const u = new Map(), v = [], t = []; const O = L.map((I) => Uint16Array.from(I, (a) => { let n = u.get(a); if (n === undefined) { u.set(a, (n = u.size)); v.push(m.v[a * 3], m.v[a * 3 + 1], m.v[a * 3 + 2]); t.push(m.t[a * 2], m.t[a * 2 + 1]); } return n; })); return { v, t, O, n: u.size }; }, Rp = poda(Rm, rl.map((x) => x[0]));
 
   // --- 3. texturas: posición 3D de cada texel -> máscaras (R pintura, G focos, B vidrio)
   const N = 1024, col = await sharp(g.color).resize(N, N, { kernel: 'lanczos3' }).removeAlpha().raw().toBuffer(), T = new Float32Array(N * N * 3).fill(NaN), nm = new Float32Array(N * N);
@@ -62,9 +64,13 @@ for (const [id, c] of Object.entries(A)) {
   for (let r = 0; r < 3; r++) { const C0 = Buffer.from(col), M0 = Buffer.from(M), T0 = Float32Array.from(T); for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) { const o = (y * N + x) * 3; if (T0[o] === T0[o]) continue; for (const q of [-3, 3, -N * 3, N * 3]) if (T0[o + q] === T0[o + q]) { for (let k = 0; k < 3; k++) { col[o + k] = C0[o + q + k]; M[o + k] = M0[o + q + k]; T[o + k] = T0[o + q + k]; } break; } } }
   const cw = await sharp(col, { raw: { width: N, height: N, channels: 3 } }).webp({ quality: 80, effort: 6 }).toBuffer(), mw = await sharp(M, { raw: { width: N, height: N, channels: 3 } }).resize(512, 512).webp({ quality: 72, effort: 6 }).toBuffer(); writeFileSync(`${out}${id}.webp`, cw); writeFileSync(`${out}${id}-m.webp`, mw);
 
+  // defensas: se cortan en cada nivel con la misma superficie, así las orillas coinciden. En el hueco queda un fondo oscuro.
+  const cor = CORTE[id], sep = cor && (() => { const m = { v: [...B.v], t: [...B.t] }, L = lods.map((q) => separa(m, q[0], cor, c.l));
+    let ne = null; for (let y = 8; y < N - 8 && !ne; y += 3) for (let x = 8; x < N - 8; x += 3) { let bien = true; for (let j = -6; j <= 6 && bien; j += 2) for (let i = -6; i <= 6; i += 2) { const o = ((y + j) * N + x + i) * 3; if (lum(o) > 24 || M[o] + M[o + 1] + M[o + 2] > 8) { bien = false; break; } } if (bien) { ne = [(x + 0.5) / N, (y + 0.5) / N]; break; } } if (!ne) throw new Error(`${id}: sin texel oscuro`);
+    const fondo = []; for (const [k, s] of [['del', 1], ['tra', -1]]) { const u = new Map(), z0 = cor[k].atras(0.1) * c.l; for (const i of L[2][k]) { let n = u.get(i); if (n === undefined) { n = m.v.length / 3; u.set(i, n); m.v.push(m.v[i * 3] * 0.86, m.v[i * 3 + 1] * 0.86 + 0.045, s * (z0 + (m.v[i * 3 + 2] * s - z0) * 0.62)); m.t.push(...ne); } fondo.push(n); } } for (const q of L) q.cuerpo.push(...fondo); return { m, L }; })(), Bp = sep ? poda(sep.m, sep.L.map((q) => q.cuerpo)) : poda(B, lods.map((x) => x[0]));
   // --- 4. binario: cabecera JSON + int16 posición (mm/2) + uint16 uv + uint16 índices
-  const cab = JSON.stringify({ v: 1, n: Bp.n, i: Bp.O.map((x) => x.length), rn: Rp.n, ri: Rp.O.map((x) => x.length) }).padEnd(120), i16 = (v) => Buffer.from(Int16Array.from(v, (x) => Math.round(clamp(x, -8, 8) * 4000)).buffer), u16 = (v) => Buffer.from(Uint16Array.from(v, (x) => Math.round(clamp(x, 0, 1) * 65535)).buffer), bi = Buffer.concat([Buffer.from(cab), i16(Bp.v), u16(Bp.t), ...Bp.O.map((x) => Buffer.from(x.buffer)), i16(Rp.v), u16(Rp.t), ...Rp.O.map((x) => Buffer.from(x.buffer))]); writeFileSync(`${out}${id}.bin`, bi);
-  let alto = 0, zf = 0, zt = 0; for (let i = 0; i < Bp.v.length; i += 3) { if (Math.abs(Bp.v[i]) < 0.55) alto = Math.max(alto, Bp.v[i + 1]); } for (let i = 0; i < Bp.v.length; i += 3) if (Math.abs(Bp.v[i]) < 0.3 && Bp.v[i + 1] < 0.8) { zf = Math.max(zf, Bp.v[i + 2]); zt = Math.min(zt, Bp.v[i + 2]); }
+  const cab = JSON.stringify({ v: 1, n: Bp.n, i: Bp.O.map((x) => x.length), rn: Rp.n, ri: Rp.O.map((x) => x.length) }).padEnd(120), i16 = (v) => Buffer.from(Int16Array.from(v, (x) => Math.round(clamp(x, -8, 8) * 4000)).buffer), u16 = (v) => Buffer.from(Uint16Array.from(v, (x) => Math.round(clamp(x, 0, 1) * 65535)).buffer), bi = Buffer.concat([Buffer.from(cab), i16(Bp.v), u16(Bp.t), ...Bp.O.map((x) => Buffer.from(x.buffer)), i16(Rp.v), u16(Rp.t), ...Rp.O.map((x) => Buffer.from(x.buffer))]); writeFileSync(`${out}${id}.bin`, bi); if (sep) for (const k of ['del', 'tra']) { const q = poda(sep.m, sep.L.map((x) => x[k])); writeFileSync(`${out}piezas/${id}-${k}-serie.bin`, Buffer.concat([Buffer.from(JSON.stringify({ v: 1, n: q.n, i: q.O.map((x) => x.length) }).padEnd(400)), i16(q.v), u16(q.t), ...q.O.map((x) => Buffer.from(x.buffer))])); console.log('  ', k, q.O.map((x) => x.length / 3).join('/'), 'vert', q.n); }
+  let alto = 0, zf = 0, zt = 0; for (let i = 0; i < Bp.v.length; i += 3) { if (Math.abs(Bp.v[i]) < 0.55) alto = Math.max(alto, Bp.v[i + 1]); } for (let i = 0; i < B.v.length; i += 3) if (Math.abs(B.v[i]) < 0.3 && B.v[i + 1] < 0.8) { zf = Math.max(zf, B.v[i + 2]); zt = Math.min(zt, B.v[i + 2]); }
   const r3 = (v) => +(v * esc).toFixed(3), cen = (q) => [r3((q[0] + q[1]) / 2), r3((q[2] + q[3]) / 2)]; ficha[id] = { pintura: '#' + pin.map((v) => Math.round(v).toString(16).padStart(2, '0')).join(''), ejes: [r3(eje[0].z), r3(eje[1].z)], radio: r3(er.R), via: [r3((eje[0].xo + eje[0].xi) / 2), r3((eje[1].xo + eje[1].xi) / 2)], ancho: r3(er.xo - er.xi), del: cen(c.del[0]), tra: cen(c.tra[0]), placa: [r3(c.pl), r3(zp)], zf: +zf.toFixed(3), zt: +zt.toFixed(3), alto: +alto.toFixed(3), largo: esc };
   console.log(id.padEnd(11), 'cuerpo', Bp.O.map((x) => x.length / 3).join('/'), 'vert', Bp.n, 'rueda', Rp.O.map((x) => x.length / 3).join('/'), 'KB', [bi, cw, mw].map((b) => Math.round(b.length / 1024)).join('+'), 'masc%', cnt.map((v) => (v / N / N * 100).toFixed(1)).join('/'), JSON.stringify(ficha[id]));
 }

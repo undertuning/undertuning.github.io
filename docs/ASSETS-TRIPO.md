@@ -77,3 +77,13 @@ node tools/piezas/rines.mjs carpeta-con-glb      # public/rines
 node tools/piezas/civiles.mjs carpeta-con-glb    # public/trafico
 node tools/miniaturas.mjs rines                  # miniaturas del taller, con npm run dev abierto
 ```
+
+## Defensas (0.8.0)
+
+```
+node tools/autos/convierte.mjs carpeta-con-coches kaiju_gt,ronin_s,shogun_evo   # corta los coches
+node tools/piezas/defensas.mjs carpeta-con-defensas [k_del,k_tra]               # public/autos/piezas
+node tools/miniaturas.mjs defensas                                              # miniaturas
+```
+
+Para otro coche: medir con `tools/banco/orto2.html`, agregar su línea en `corte.mjs` y su id en `CORTADOS` (`src/car/partes.ts`).

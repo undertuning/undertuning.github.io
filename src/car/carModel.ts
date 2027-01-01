@@ -9,6 +9,7 @@ import { Setup, modeloDe, piezaDe } from '../tuning/setup';
 import type { Slot } from '../tuning/catalog';
 import { BODIES, TRACK_X, WHEEL_R, WHEEL_Y, WHEEL_Z } from './bodySpec';
 import { BodyGrid, buildShell, mkOut, SHAPES } from './shapes';
+import { CORTADOS, type Defensa, formaDefensa, geoParte, type Parte, parteDe } from './partes';
 import { esRin3D, fondoRin, radioForma, ruedaRin } from './rines';
 import { carMaterial, CarUniforms, ModeloUniforms } from './carMaterial';
 import { geoCuerpo, modelo, Modelo, ESCAPES, RINES, radioRin, ruedaFabrica } from './modelos';
@@ -72,6 +73,7 @@ export class CarModel {
   private glow!: Mesh; private beam!: Mesh; private shadow!: Mesh; private pisa!: Mesh;
   private u: CarUniforms; private mu: ModeloUniforms; private mat: Material; private matM: Material; private matR: Material; private matF: Material; private matD: MeshLambertMaterial; private matC: MeshLambertMaterial; private disF!: InstancedMesh; private pin!: InstancedMesh; private rr = [0.24, 0.24]; private xf = [0, 0]; private haceR: ((lod: number) => [BufferGeometry, BufferGeometry | null]) | null = null; private glassMat: MeshStandardMaterial;
   private aplicados = 0; private lastVersion = -1; private ultDano: Damage | null = null; private rot = 0; private pieces: Partial<Record<Desprendible, Object3D>> = {};
+  /** Defensas puestas cuando el coche viene cortado, con sus propios uniforms si traen textura. */ private partes: { malla: Mesh; p: Parte; mu: ModeloUniforms | null }[] = [];
   private own: { dispose(): void }[] = [];
   noche = 1;
 
@@ -114,7 +116,12 @@ export class CarModel {
       const g = clonaGLB(id, slot, piezaDe(s, 'pintura').color!); if (g) this.anclas[slot]!.add(g); return !!g;
     };
     if (mod) {
-      this.mu.uMapa.value = mod.color; this.mu.uMasc.value = mod.masc; this.cuerpo = new Mesh(geoCuerpo(mod), this.matM); this.cuerpo.name = 'carroceria'; this.body.add(this.cuerpo); this.track(this.cuerpo); this.nivel = -1; this.detalle(0);
+      this.mu.uMapa.value = mod.color; this.mu.uMasc.value = mod.masc; this.cuerpo = new Mesh(geoCuerpo(mod), this.matM); this.cuerpo.name = 'carroceria'; this.body.add(this.cuerpo); this.track(this.cuerpo); this.nivel = -1; this.partes = [];
+      if (CORTADOS.has(mod.id)) for (const k of ['defensaDelantera', 'defensaTrasera'] as Defensa[]) {
+        const p = parteDe(mod.id, k, formaDefensa(s, k)); if (!p) continue; const mu: ModeloUniforms | null = p.color ? { ...this.mu, uMapa: { value: p.color }, uMasc: { value: p.masc! }, uFabrica: { value: 0 }, uLumRef: { value: p.ref }, uFA: { value: v4() }, uFB: { value: v4() }, uFT: { value: v4() }, uEst: { value: new Vector2(1, 99) } } : null, mt = mu ? carMaterial(this.u, this.ligero, mu) : this.matM; if (mu) this.own.push(mt);
+        const m = new Mesh(geoParte(p), mt); m.name = k; this.body.add(m); this.track(m); this.pieces[k] = m; this.partes.push({ malla: m, p, mu });
+      }
+      this.detalle(0);
     } else {
     if (!usa('carroceria')) buildShell(G, main);
     for (const slot of ['faldones', 'espejos', 'escape', 'focosDelanteros', 'focosTraseros', 'cofre'] as Slot[]) {
@@ -148,7 +155,7 @@ export class CarModel {
     const pl = piezaDe(s, 'matricula'), pt = placaTexture(s.placa, pl.color!, pl.color2!), pm = new MeshStandardMaterial({ map: pt, roughness: 0.6 }); this.own.push(pt, pm);
     const p1 = new Mesh(new PlaneGeometry(0.42, 0.2), pm), p2 = new Mesh(new PlaneGeometry(0.36, 0.17), pm);
     p1.position.set(0, 0.6, G.g[G.last][2][2] - 0.02); p1.rotation.y = Math.PI; p2.position.set(0, 0.42, G.g[0][2][2] + 0.05);
-    if (F) { p1.position.set(0, F.placa[0], F.placa[1] - 0.012); p1.scale.setScalar(0.92); this.body.add(p1); } else { this.pieces.defensaTrasera?.add(p1); this.pieces.defensaDelantera?.add(p2); }
+    if (F) { p1.position.set(0, F.placa[0], F.placa[1] - 0.012); p1.scale.setScalar(0.92); const q = this.partes.find((x) => x.malla.name === 'defensaTrasera'); if (q?.p.placa) p1.position.set(0, q.p.placa[0], q.p.placa[1] - 0.012); (q?.malla ?? this.body).add(p1); } else { this.pieces.defensaTrasera?.add(p1); this.pieces.defensaDelantera?.add(p2); }
 
     // ruedas: delantera izq/der, trasera izq/der
     const fab = !!mod && !!piezaDe(s, 'rines').fabrica; let wm = this.matR, wg: BufferGeometry, wt: BufferGeometry | null = null; this.haceR = null;
@@ -176,7 +183,7 @@ export class CarModel {
   }
 
   /** Nivel de detalle del cuerpo (0 = completo). Solo cambia qué índices se dibujan: no sube nada a la GPU. */
-  detalle(n: number) { if (this.haceR && this.cerca !== n < 2) { const [a, b] = this.haceR(n < 2 ? (this.ligero ? 1 : 0) : 2); this.ruedas.geometry = a; if (this.ruedasT && b) this.ruedasT.geometry = b; } this.cerca = n < 2; if (!this.mod || !this.cuerpo || n === this.nivel) return; this.nivel = n; this.cuerpo.geometry.setDrawRange(...this.mod.niveles[Math.min(n, this.mod.niveles.length - 1)]); }
+  detalle(n: number) { if (this.haceR && this.cerca !== n < 2) { const [a, b] = this.haceR(n < 2 ? (this.ligero ? 1 : 0) : 2); this.ruedas.geometry = a; if (this.ruedasT && b) this.ruedasT.geometry = b; } this.cerca = n < 2; if (!this.mod || !this.cuerpo || n === this.nivel) return; this.nivel = n; this.cuerpo.geometry.setDrawRange(...this.mod.niveles[Math.min(n, this.mod.niveles.length - 1)]); for (const q of this.partes) q.malla.geometry.setDrawRange(...q.p.niveles[Math.min(n, q.p.niveles.length - 1)]); }
 
   /** 1 = noche (faros marcados), 0 = atardecer. */
   setNoche(n: number) { this.noche = n; this.beam.visible = n > 0.1; (this.beam.material as MeshBasicMaterial).opacity = 0.42 * n; }
@@ -256,7 +263,7 @@ export class CarModel {
   }
   /** Coche translúcido para el fantasma: sin sombra, faros ni choque. */
   /** Bocas del escape en el marco de la carrocería. */
-  get bocas(): Boca[] { if (this.mod) return ESCAPES[this.mod.id].map(([x, y, z, r, giro]) => ({ x, y, z, r, giro })); const d = BOCAS[piezaDe(this.setup, 'escape').forma!] ?? BOCAS.simple; return d; }
+  get bocas(): Boca[] { const E = this.partes.find((x) => x.p.bocas)?.p.bocas; if (this.mod) return (E ?? ESCAPES[this.mod.id]).map(([x, y, z, r, giro]) => ({ x, y, z, r, giro })); const d = BOCAS[piezaDe(this.setup, 'escape').forma!] ?? BOCAS.simple; return d; }
   get colorPintura() { return this.u.uPaint.value; }
   fantasma() {
     for (const m of [this.mat, this.matM, this.matR, this.matF, this.matD, this.matC, this.glassMat]) { m.transparent = true; m.opacity = 0.34; m.depthWrite = false; }

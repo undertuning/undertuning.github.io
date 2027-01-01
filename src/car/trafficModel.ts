@@ -3,7 +3,7 @@ import fichas from '../../public/trafico/fichas.json';
 import { L, MeshBuilder, RGB } from '../game/meshbuilder';
 import { glowMaterial, haloMaterial } from '../game/materials';
 import { MEDIDAS, type Veh } from '../track/traffic';
-import { reflejo } from './carMaterial';
+import { LUMBRE_COCHE, reflejo } from './carMaterial';
 
 /** Vehículos civiles en 3D, sin marca: sedán, compacto, camioneta, van y camión (mismo orden que `Tipo`). Los convierte tools/piezas/civiles.mjs. */
 const IDS = ['sedan', 'compacto', 'pickup', 'van', 'camion'] as const;
@@ -40,12 +40,12 @@ function material([color, masc]: [Texture, Texture], t: number, noche: boolean):
   const f = F[IDS[t]], m = new MeshLambertMaterial({ map: color }), u = { uMasc: { value: masc }, uCaja: { value: new Vector3(f.ancho, 1, f.largo) }, uDel: { value: new Vector4(f.del[0], f.del[1], f.cint, noche ? 1 : 0.45) }, ...reflejo };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${ABOLLA}`).replace('#include <begin_vertex>', 'vec3 transformed = abolla(position); vAo = na.w; vLo = position; vViva = viva(position);');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGol, vAo, vViva; varying vec3 vLo; uniform sampler2D uMasc; uniform vec4 uDel; uniform vec3 uCielo, uSuelo; vec3 gMk; float gBr;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGol, vAo, vViva; varying vec3 vLo; uniform sampler2D uMasc; uniform vec4 uDel; uniform vec3 uCielo, uSuelo, uLuzC; uniform vec4 uLuz; vec3 gMk; float gBr;')
       .replace('#include <color_fragment>', `gMk = texture2D(uMasc, vMapUv).rgb; { vec3 tx = diffuseColor.rgb; float p = gMk.r; diffuseColor.rgb = mix(tx, vColor.rgb * (tx.r / 0.604), p) * mix(0.42, 1.0, min(1.0, vAo * 2.1)) * (1.0 - 0.5 * min(1.0, vGol * 1.3)); float lu = dot(tx, vec3(0.33)); gBr = p * 0.5 + (1.0 - p) * step(uDel.z, vLo.y) * (1.0 - smoothstep(0.1, 0.22, lu)) * 1.5; }`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (vGol > 0.02) normal = normalize(mix(normal, normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), min(1.0, vGol * 3.0)));')
       .replace('#include <emissivemap_fragment>', `{ vec2 q = vec2(abs(vLo.x) - uDel.x, vLo.y - uDel.y); float foco = 1.0 - smoothstep(0.03, 0.085, length(q)); totalEmissiveRadiance += vViva * (gMk.g * (vec3(0.34, 0.31, 0.25) + foco * vec3(2.2, 1.95, 1.5)) + gMk.b * vec3(0.95, 0.045, 0.03)) * uDel.w; }`)
-      .replace('#include <opaque_fragment>', `{ vec3 N = normalize((vec4(normal, 0.0) * viewMatrix).xyz), V = normalize((vec4(normalize(vViewPosition), 0.0) * viewMatrix).xyz), R = reflect(-V, N); float fr = 0.06 + 0.5 * pow(1.0 - max(dot(V, N), 0.0), 3.0); outgoingLight += mix(uSuelo, uCielo, smoothstep(-0.1, 0.7, R.y)) * fr * gBr * (1.0 - min(1.0, vGol * 2.0)); }\n#include <opaque_fragment>`);
-  }; m.customProgramCacheKey = () => 'civil-1'; return m;
+      .replace('#include <opaque_fragment>', `{ vec3 N = normalize((vec4(normal, 0.0) * viewMatrix).xyz), V = normalize((vec4(normalize(vViewPosition), 0.0) * viewMatrix).xyz), R = reflect(-V, N); float fr = 0.06 + 0.5 * pow(1.0 - max(dot(V, N), 0.0), 3.0); outgoingLight += mix(uSuelo, uCielo, smoothstep(-0.1, 0.7, R.y)) * fr * gBr * (1.0 - min(1.0, vGol * 2.0)); }${LUMBRE_COCHE}\n#include <opaque_fragment>`);
+  }; m.customProgramCacheKey = () => 'civil-2'; return m;
 }
 /** Luz en el aire y en el piso: un resplandor chico pegado al foco y el haz sobre el asfalto. */
 function resplandor(t: number): BufferGeometry {

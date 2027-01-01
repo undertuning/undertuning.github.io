@@ -4,6 +4,7 @@ import { env, groundMaterial, haloMaterial, worldMaterial } from '../game/materi
 import { mulberry32 } from '../game/rng';
 import { CarModel } from '../car/carModel';
 import { FuegoEscape } from '../game/escape';
+import { lumbre } from '../game/materials';
 import { piezaDe } from './setup';
 import { Luces } from '../track/bakedLights';
 import { fachada } from '../track/facade';
@@ -33,9 +34,16 @@ export class GarageScene {
   private refleja() { this.espejo.clear(); const c = this.auto.root.clone(true); c.scale.y = -1; c.position.y = -0.03; const fuera: Object3D[] = []; c.traverse((o) => { const m = o as Mesh; if (m.isMesh) { m.renderOrder = -2; if ((m.material as { depthWrite?: boolean }).depthWrite === false) fuera.push(o); } }); fuera.forEach((o) => o.removeFromParent()); this.espejo.add(c); }
   pon(s: Setup) { this.auto.apply(s); this.auto.update(0, 0, 0, [false, false, false, false], 0, 0); this.auto.setNoche(0); this.refleja(); }
   /** Escupe fuego por el escape al probar motor, escape o color de llama. */
-  llama(k: number) { this.kf = Math.max(this.kf, k); this.cf.set(piezaDe(this.auto.setup, 'flama').color!); }
-  update(dt: number) { this.fuego.empieza(dt); this.kf = Math.max(0, this.kf - dt * 2.6); if (this.kf > 0 && this.cf.r + this.cf.g + this.cf.b > 0.02) { this.auto.body.updateWorldMatrix(true, false); this.fuego.pon(this.auto.body.matrixWorld, this.auto.bocas, Math.min(1, this.kf * 1.5), 0, this.cf, 0); } this.fuego.termina(); this.pausa = Math.max(0, this.pausa - dt); if (!this.pausa) this.giro.rotation.y += this.vel * dt; }
-  dispose() { this.auto.dispose(); this.mats.forEach((m) => m.dispose()); this.group.traverse((o) => { const m = o as Mesh; if (m.geometry) m.geometry.dispose(); }); }
+  llama(k: number) { if (!this.cola.length) { let t = 0; for (let i = 0; i < 2 + Math.round(k * 2); i++) { this.cola.push(t); t += 0.08 + Math.random() * 0.13; } } this.cf.set(piezaDe(this.auto.setup, 'flama').color!); }
+  /** Gira con suavidad hasta mostrar un lado del coche. */
+  muestra(a: number) { const d = a - this.giro.rotation.y; this.meta = this.giro.rotation.y + Math.atan2(Math.sin(d), Math.cos(d)); this.pausa = 8; } private meta: number | null = null; gira(d: number) { this.meta = null; this.giro.rotation.y += d; }
+  private cola: number[] = []; private tem = 0; private dv = [0, 0];
+  update(dt: number) {
+    lumbre.limpia(); this.fuego.empieza(dt); this.kf = Math.max(0, this.kf - dt * 11); for (let i = 0; i < this.cola.length; i++) this.cola[i] -= dt; if (this.cola.length && this.cola[0] <= 0) { this.cola.shift(); this.kf = 0.75 + Math.random() * 0.35; this.tem = 1; }
+    this.tem = Math.max(0, this.tem - dt * 5); const b = this.auto.body, n = [(Math.random() - 0.5) * 0.02 * this.tem, (Math.random() - 0.5) * 0.022 * this.tem]; b.position.y += n[0] - this.dv[0]; b.rotation.z += n[1] - this.dv[1]; this.dv = n;
+    if (this.kf > 0 && this.cf.r + this.cf.g + this.cf.b > 0.02) { b.updateWorldMatrix(true, false); this.fuego.pon(b.matrixWorld, this.auto.bocas, Math.min(1, this.kf), 0, this.cf, 0); } this.fuego.termina(); this.pausa = Math.max(0, this.pausa - dt); if (this.meta !== null) { const d = this.meta - this.giro.rotation.y; this.giro.rotation.y += d * (1 - Math.exp(-7 * dt)); if (Math.abs(d) < 0.01) this.meta = null; } if (!this.pausa) this.giro.rotation.y += this.vel * dt;
+  }
+  dispose() { lumbre.limpia(); this.auto.dispose(); this.mats.forEach((m) => m.dispose()); this.group.traverse((o) => { const m = o as Mesh; if (m.geometry) m.geometry.dispose(); }); }
 }
 
 /** Rincón de trabajo: gabinete de herramienta, motor en su soporte, pluma, torre de llantas, elevador y mesa. */

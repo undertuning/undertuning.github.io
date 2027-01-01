@@ -107,3 +107,14 @@ GitHub Pages solo sirve archivos: no hay salas, presencia ni pagos reales. `src/
 - **Dirección.** Más agarre lateral (17 a 24) y respuesta más rápida; al alejarte de un muro ya no te jala de regreso. En una vuelta simulada a El Nudo los toques de pared bajan de 24 a 9. La velocidad máxima y la aceleración son las mismas; los bots usan la misma física.
 - **Luces.** Faros y calaveras se dibujan dentro de la mica medida en cada coche. Se quitó el resplandor blanco flotante.
 - **Fondo del menú.** El escenario se carga alrededor del coche que sigue la cámara, y la toma se elige revisando antes que no la tape un vehículo ni un puente. Corre a todos los cuadros; si el equipo no alcanza, baja la resolución del fondo.
+
+## 0.8.0
+
+- **Defensas separadas.** `tools/autos/corte.mjs` marca por dónde se cortan: debajo de faros o calaveras y hasta el paso de rueda. `convierte.mjs` guarda el coche sin defensas y cada una aparte, con la misma orilla; detrás queda un fondo oscuro. Por ahora en Kaiju GT, Ronin S y Shogun Evo. Con la de serie puesta el coche se ve igual que antes.
+- **Defensas nuevas.** Seis, de imagen de Flow a Tripo. `tools/piezas/defensas.mjs` las escala al hueco, amolda su orilla a la de serie y las recorta con la misma superficie que la carrocería, con 4 mm de holgura. Toman el color del coche; rejillas, faros y puntas conservan el suyo. Cada trasera dice de dónde sale el fuego. No cambian velocidad, agarre ni resistencia.
+- **Se pueden caer.** En esos tres coches la defensa se desprende con golpes fuertes, como ya pasaba en los coches por piezas.
+- **Fuego y humo.** Un solo sistema de planos suaves que miran a la cámara (`src/game/particulas.ts`) reemplaza los octaedros y las bolas facetadas.
+- **Escape.** Ráfagas disparejas al soltar el gas y en el tope, flama sostenida al volver a pisar, y sacudida de la carrocería. La referencia fue un video del usuario; formas y colores son propios.
+- **Lumbre.** Hay una sola luz de fuego en escena (escape, motor en llamas o explosión; gana la más fuerte). Ilumina coche, tráfico, piso, muros y humo.
+- **Humo de derrape.** Existía, pero se encogía cerca de la cámara y en tu coche no se veía. Ahora se desvanece solo si está casi encima del lente.
+

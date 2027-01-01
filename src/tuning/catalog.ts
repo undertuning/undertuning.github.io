@@ -20,6 +20,8 @@ export interface Pieza {
   forma?: string; color?: string; color2?: string; acabado?: string; patron?: number; opacidad?: number;
   /** Coche con modelo propio en public/autos/. */
   modelo?: string;
+  /** Pieza hecha a la medida de un solo coche (id de su modelo). */
+  auto?: string;
   /** Conserva el aspecto original del modelo; solo aplica a coches con modelo propio. */
   fabrica?: boolean;
   /** Archivo GLB en public/models/ que sustituye la forma procedural. */

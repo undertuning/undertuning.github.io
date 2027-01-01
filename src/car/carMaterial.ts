@@ -1,4 +1,5 @@
 import { Color, DoubleSide, FrontSide, Material, MeshLambertMaterial, MeshStandardMaterial, Texture, Vector3, Vector2, Vector4 } from 'three';
+import { env } from '../game/materials';
 import { LUCES_GLSL } from './luces';
 
 export interface CarUniforms {
@@ -23,7 +24,9 @@ float rayon(vec3 p, float d){ vec2 sc = vec2((p.z + p.x) * 5.0 + p.y * 3.1, (p.y
   vec2 sd = floor(vec2(sc.x + fract(sin(floor(sc.y) * 91.7) * 437.5) * 3.0, sc.y)); return step(1.0 - d * 0.34, fract(sin(dot(sd, vec2(12.98, 78.23))) * 43758.5)); }
 // reflejo de cielo y paneles sin textura de entorno: lo usan los coches rivales y el modo ligero
 vec3 brillo(vec3 V, vec3 N){ vec3 R = reflect(-V, N); float fr = 0.06 + 0.5 * pow(1.0 - max(dot(V, N), 0.0), 3.0); float up = smoothstep(-0.1, 0.7, R.y); return (mix(uSuelo, uCielo, up) + uCielo * smoothstep(0.72, 0.86, R.y) * 0.9) * fr; }`;
-export const reflejo = { uCielo: { value: new Color(0.35, 0.3, 0.55) }, uSuelo: { value: new Color(0.06, 0.04, 0.08) } };
+export const reflejo = { uCielo: { value: new Color(0.35, 0.3, 0.55) }, uSuelo: { value: new Color(0.06, 0.04, 0.08) }, uLuz: env.uLuz, uLuzC: env.uLuzC };
+/** Luz del fuego sobre la lámina, en el marco de la cámara. Va antes de <opaque_fragment>. */
+export const LUMBRE_COCHE = /* glsl */ `{ vec3 l = (viewMatrix * vec4(uLuz.xyz, 1.0)).xyz + vViewPosition; float d = length(l), q = max(0.0, 1.0 - d * d / (uLuz.w * uLuz.w)), nl = max(0.0, dot(normal, l / max(d, 0.01))) * 0.85 + 0.08; vec3 C = uLuzC * uLuzC; outgoingLight += (diffuseColor.rgb * 2.4 + 0.05) * C * q * q * nl; }`;
 
 export interface ModeloUniforms { uMapa: { value: Texture | null }; uMasc: { value: Texture | null }; uFabrica: { value: number }; uLumRef: { value: number }; uVidrio: { value: Vector4 }; uFoco: { value: Vector4 }; uLuzD: { value: Color }; uLuzT: { value: Color }; uFreno: { value: number }; /** Focos medidos: delantero, segundo delantero, trasero, y su dibujo. */ uFA: { value: Vector4 }; uFB: { value: Vector4 }; uFT: { value: Vector4 }; uEst: { value: Vector2 }; /** Rin de fábrica: x = pintado, y = luz media del metal, z = metal gris, w = letras blancas. */ uRin: { value: Vector4 } }
 
@@ -66,7 +69,7 @@ if (vLoc.z < -1.2 && (uEst.y < 1.5 || (uEst.y > 3.5 && uEst.y < 5.5)) && max(abs
         if (${rueda ? 'false' : 'vMk.w > 0.01'}) { gScr = rayon(vLoc, vMk.w) * step(gMk, 2.5) * step(0.5, gMk); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.29, 0.29), gScr * 0.75) * (1.0 - 0.35 * vMk.w); }`;
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec4 vMk; varying vec3 vLoc; varying float vAlt; uniform vec4 uCara; uniform vec3 uCaraG; uniform vec3 uPaint, uVinylCol, uRim, uNeon, uFlip, uPaintKind, uCielo, uSuelo; uniform int uVinyl; float gMk, gScr, gP, gV, gL, gR;
+varying vec4 vMk; varying vec3 vLoc; varying float vAlt; uniform vec4 uCara; uniform vec3 uCaraG; uniform vec3 uPaint, uVinylCol, uRim, uNeon, uFlip, uPaintKind, uCielo, uSuelo, uLuzC; uniform vec4 uLuz; uniform int uVinyl; float gMk, gScr, gP, gV, gL, gR;
 ${mu ? 'uniform sampler2D uMapa, uMasc; uniform float uFabrica, uLumRef, uFreno; uniform vec4 uVidrio, uFoco, uRin; uniform vec3 uLuzD, uLuzT; uniform vec4 uFA, uFB, uFT; uniform vec2 uEst; vec3 gLuz;' + LUCES_GLSL : ''}
 ${VINYL}${RAYON}`)
       .replace('#include <color_fragment>', color)
@@ -78,8 +81,9 @@ ${VINYL}${RAYON}`)
         ${ligero ? '#include <lights_lambert_fragment>' : '#include <lights_physical_fragment>'}`)
       .replace('#include <opaque_fragment>', `{ float nb = 1.0 - smoothstep(0.08, 0.6, vAlt), ny = (vec4(normal, 0.0) * viewMatrix).y; outgoingLight += uNeon * nb * nb * clamp(0.62 - ny, 0.0, 1.3) * (${suave ? '(gMk < 0.5 ? 0.012 : 0.04)' : '0.06'} + 0.42 * diffuseColor.rgb); }
         ${ligero ? `{ vec3 vN = normalize((vec4(normal, 0.0) * viewMatrix).xyz), vV = normalize((vec4(normalize(vViewPosition), 0.0) * viewMatrix).xyz); outgoingLight += brillo(vV, vN) * (${mu ? 'max(max(gP, gR * 0.8), gV * 1.5) + 0.15' : 'gMk < 0.5 ? 0.15 : 1.0'}) * (1.0 - gScr); }` : ''}
+        ${LUMBRE_COCHE}
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => `undertuning-car-8-${ligero ? 'l' : 's'}-${mu ? 'm' : 'p'}${rueda ? 'r' : ''}`;
+  m.customProgramCacheKey = () => `undertuning-car-9-${ligero ? 'l' : 's'}-${mu ? 'm' : 'p'}${rueda ? 'r' : ''}`;
   return m;
 }
