@@ -2,10 +2,17 @@
 import { chromium } from 'playwright-core';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { URL0, exe } from './lib.mjs';
+const solo = process.argv[2]; // 'autos' o 'rines'; nada = todo
+const PZ = JSON.parse(readFileSync('src/tuning/catalog.json', 'utf8')).piezas;
 const b = await chromium.launch({ executablePath: exe, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-proxy-server'] }), p = await b.newPage({ viewport: { width: 480, height: 270 } });
-for (const c of JSON.parse(readFileSync('src/tuning/catalog.json', 'utf8')).piezas.filter((q) => q.slot === 'carroceria')) {
+if (solo !== 'rines') for (const c of PZ.filter((q) => q.slot === 'carroceria')) {
   await p.goto(`${URL0}tools/banco/mini.html?id=${c.id}`); await p.waitForFunction('window.ready===true', null, { timeout: 90000 });
   const d = await p.evaluate(() => { const q = document.querySelector('canvas'), k = document.createElement('canvas'); k.width = 240; k.height = 135; const x = k.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(q, 0, 0, 240, 135); return k.toDataURL('image/webp', 0.82); });
   const n = `public/autos/mini-${c.modelo ?? c.forma}.webp`; writeFileSync(n, Buffer.from(d.split(',')[1], 'base64')); console.log(n);
+}
+if (solo !== 'autos') for (const c of PZ.filter((q) => q.slot === 'rines' && !q.fabrica)) {
+  await p.goto(`${URL0}tools/banco/rueda.html?v=mini&f=${c.forma}`); await p.waitForFunction('window.ready===true', null, { timeout: 90000 });
+  const d = await p.evaluate(() => { const q = document.querySelector('canvas'), k = document.createElement('canvas'); k.width = k.height = 128; const x = k.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(q, 0, 0, 128, 128); return k.toDataURL('image/webp', 0.85); });
+  writeFileSync(`public/rines/mini-${c.forma}.webp`, Buffer.from(d.split(',')[1], 'base64')); console.log(c.forma);
 }
 await b.close();

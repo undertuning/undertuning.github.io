@@ -4,7 +4,7 @@ import * as T from 'three'; import { cargaModelo } from '/src/car/modelos.ts'; i
 const q=new URLSearchParams(location.search),id=q.get('id'),v=q.get('v')??'tras';const W=1000,H=v==='rueda'?1000:500;if(!id.startsWith('body_'))await cargaModelo(id);
 const r=new T.WebGLRenderer({canvas:c,antialias:true,preserveDrawingBuffer:true});r.setSize(W,H);const s=new T.Scene();s.background=new T.Color(0x667788);s.add(new T.HemisphereLight(0xffffff,0xccccdd,4));const d=new T.DirectionalLight(0xffffff,2);d.position.set(3,4,-6);s.add(d);
 const st=structuredClone(DEFAULT_SETUP);Object.assign(st.piezas,{...(id.startsWith('body_')?{carroceria:id}:{carroceria:'auto_'+id,pintura:'paint_fabrica',rines:'rin_fabrica',colorRines:'rincolor_fabrica'}),neon:'neon_apagado',vinil:'vinil_nada',...JSON.parse(q.get('p')??'{}')});Object.assign(st.ajuste,JSON.parse(q.get('a')??'{}'));
-const a=new CarModel(st);a.setNoche(0);s.add(a.root);a.update(0,0,0,[false,false,false,false],0,0);let cam;
+const a=new CarModel(st);a.setNoche(q.get('luz')?1:0);s.add(a.root);a.update(0,0,0,[false,false,false,false],0,0);let cam;
 if(v==='tras'){cam=new T.OrthographicCamera(-1,1,0.9,-0.1,0.1,10);cam.position.set(0,0,-5);cam.lookAt(0,0,0);}
 else if(v==='rueda'){const f=a.mod.f;cam=new T.OrthographicCamera(-.4,.4,.4,-.4,.1,10);cam.position.set(3,f.radio,f.ejes[1]);cam.lookAt(0,f.radio,f.ejes[1]);}
 else{cam=new T.PerspectiveCamera(30,2,.1,50);cam.position.set(...(q.get('c')??'3,1.2,-5').split(',').map(Number));cam.lookAt(0,.45,+(q.get('z')??0));}

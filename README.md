@@ -77,7 +77,7 @@ Una pieza nueva es un objeto en `src/tuning/catalog.json`: `id`, `nombre`, `slot
 | Carpeta | Contenido |
 |---|---|
 | `src/game` | Render, materiales, texturas, luz, efectos, cámara, sonido, controles |
-| `src/car` | Carrocería, piezas, física, daño, especificaciones de cada coche, cargador GLB, autos civiles |
+| `src/car` | Carrocería, piezas, física, daño, especificaciones de cada coche, rines 3D, cargador GLB, tráfico |
 | `src/tuning` | Catálogo, configuración del coche, escena del garaje |
 | `src/track` | Puente, ciudad, tráfico, cielo y mar, tramo diario |
 | `tools/autos` | Convierte los GLB grandes de los coches al formato ligero de `public/autos` |

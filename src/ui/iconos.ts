@@ -27,11 +27,10 @@ export const ICONO: Record<string, string> = {
   nota: S('<path d="M9 18V5.5l10-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>'),
 };
 
-/** Rin de frente con el mismo número de brazos que el modelo 3D. */
-function rin(f: string, col: string, diam = 0.72): string {
-  const R = 26, r = R * diam, C = (q: number, a: number) => `${(30 + Math.cos(a) * q).toFixed(1)} ${(30 + Math.sin(a) * q).toFixed(1)}`, brazo = (a: number, w0: number, w1: number, r0: number, r1: number) => `M${C(r0, a - w0 / r0)}L${C(r1, a - w1 / r1)}L${C(r1, a + w1 / r1)}L${C(r0, a + w0 / r0)}Z`, N = (n: number, g: (a: number) => string) => Array.from({ length: n }, (_, k) => g((k / n) * 6.2832 - 1.5708)).join(''), t = r - 1;
-  const D: Record<string, string> = { seis: N(6, (a) => brazo(a, 2.6, 2.2, 4, t)), cinco: N(5, (a) => brazo(a - 0.13, 1.2, 1.5, 4, t) + brazo(a + 0.13, 1.2, 1.5, 4, t)), malla: N(10, (a) => brazo(a, 1, 1, 4, t)), turbo: N(12, (a) => `M${C(4, a)}L${C(t, a + 0.2)}L${C(t, a + 0.5)}L${C(4, a + 0.36)}Z`), siete: N(7, (a) => brazo(a, 1.6, 1.1, 4, t)), estrella: N(5, (a) => brazo(a, 1.8, 1.6, 4, t * 0.55) + brazo(a - 0.17, 1.1, 1.1, t * 0.5, t) + brazo(a + 0.17, 1.1, 1.1, t * 0.5, t)), hondo: N(5, (a) => brazo(a, 2.8, 2.4, 4, t * 0.72)), rally: N(9, (a) => brazo(a, 1.9, 4.4, 4, t)), fabrica: N(8, (a) => brazo(a, 1.5, 1.8, 4, t)) };
-  return `<circle cx="30" cy="30" r="${R}" fill="#0f0c14" stroke="#4a4256" stroke-width="1.5"/><circle cx="30" cy="30" r="${r}" fill="#2a2433" stroke="${col}" stroke-width="2.4"/>${f === 'hondo' ? `<circle cx="30" cy="30" r="${r * 0.74}" fill="#1b1623" stroke="${col}" stroke-width="1.6"/>` : ''}<path d="${D[f] ?? D.seis}" fill="${col}"/><circle cx="30" cy="30" r="4.4" fill="${col}" stroke="#1b1623" stroke-width="1"/>`;
+/** Rueda dibujada, para los iconos de color y de llanta. */
+function rin(col: string, diam = 0.72): string {
+  const R = 26, r = R * diam, C = (q: number, a: number) => `${(30 + Math.cos(a) * q).toFixed(1)} ${(30 + Math.sin(a) * q).toFixed(1)}`, t = r - 1, D = Array.from({ length: 10 }, (_, k) => { const a = (Math.floor(k / 2) / 5) * 6.2832 - 1.5708 + (k % 2 ? 0.14 : -0.14); return `M${C(4, a - 0.3)}L${C(t, a - 1.5 / t)}L${C(t, a + 1.5 / t)}L${C(4, a + 0.3)}Z`; }).join('');
+  return `<circle cx="30" cy="30" r="${R}" fill="#0f0c14" stroke="#4a4256" stroke-width="1.5"/><circle cx="30" cy="30" r="${r}" fill="#2a2433" stroke="${col}" stroke-width="2.4"/><path d="${D}" fill="${col}"/><circle cx="30" cy="30" r="4.4" fill="${col}" stroke="#1b1623" stroke-width="1"/>`;
 }
 const V = (b: string) => `<svg viewBox="0 0 60 60" aria-hidden="true">${b}</svg>`;
 const G = 'fill="#8d8298"', O = 'fill="#ffb24a"', N0 = 'fill="#3b3148"';
@@ -51,8 +50,8 @@ export function miniatura(p: Pieza, colRin: string): string {
   const f = p.forma ?? '', c = p.color ?? '#8d8298';
   switch (p.slot) {
     case 'carroceria': return `<img src="./autos/mini-${p.modelo ?? f}.webp" alt="" loading="lazy" decoding="async">`;
-    case 'rines': return V(rin(f, colRin)); case 'colorRines': return V(rin('cinco', c));
-    case 'llantas': return V(rin('seis', '#8d8298', f === 'perfilBajo' ? 0.8 : f === 'grueso' ? 0.6 : 0.7) + (f === 'letras' ? '<path d="M14 14a23 23 0 0 1 32 0M14 46a23 23 0 0 0 32 0" fill="none" stroke="#f2ece4" stroke-width="3" stroke-dasharray="4 3"/>' : ''));
+    case 'rines': return p.fabrica ? V(rin(colRin)) : `<img src="./rines/mini-${f}.webp" alt="" loading="lazy" decoding="async">`; case 'colorRines': return V(rin(c));
+    case 'llantas': return V(rin('#8d8298', f === 'perfilBajo' ? 0.8 : f === 'grueso' ? 0.6 : 0.7) + (f === 'letras' ? '<path d="M14 14a23 23 0 0 1 32 0M14 46a23 23 0 0 0 32 0" fill="none" stroke="#f2ece4" stroke-width="3" stroke-dasharray="4 3"/>' : ''));
     case 'pintura': return mancha(c, p.color2 ?? c); case 'neon': return c === '#000000' ? lado('<path d="M10 52h40" stroke="#5b4f6a" stroke-width="3" stroke-dasharray="3 4"/>') : lado(`<path d="M8 51h44" stroke="${c}" stroke-width="9" stroke-linecap="round" opacity=".35"/><path d="M12 51h36" stroke="${c}" stroke-width="3.4" stroke-linecap="round"/>`);
     case 'vinil': { const q = ['', '<path d="M27 17h4v22h-4zM35 17h4v22h-4z"/>', '<path d="M8 30l40-9-6 6-34 9z"/>', '<path d="M4 38l1-9 10-3 9-8 4 21H7z" opacity=".8"/>', '<path d="M12 27l8 12H9zM22 20l9 19H20zM33 17l8 22h-9z"/>', '<path d="M34 17l-9 12h7l-6 10 15-13h-7l6-9z"/>', '<path d="M4 38l1-6h53v6l-3 2H7z"/>'][p.patron ?? 0]; return lado(`<g ${O}>${q}</g>`); }
     case 'defensaDelantera': return frente(`<path d="M9 36h42l1 ${f === 'drift' ? 13 : 9}-4 ${f === 'drift' ? 4 : 2}H12l-4-2z" ${O}/><path d="${f === 'calle' ? 'M20 40h20v4H20z' : f === 'circuito' ? 'M16 39h28v7H16z' : 'M14 39h12v9H14zM34 39h12v9H34z'}" fill="#160e22"/>`);

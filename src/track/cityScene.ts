@@ -5,11 +5,11 @@ import { mulberry32, range } from '../game/rng';
 import { Luces } from './bakedLights';
 import type { Escena3D } from './bridgeScene';
 import { BASURA, dentro, esAsfalto, MUROS, PITS, RAMPAS, RECTS, relieve, SOLIDOS, VIDRIOS } from './cityLayout';
+import type { Parado } from '../car/trafficModel';
 import type { CityTrack } from './cityTrack';
 import { Capas, fachada, halo, NEON } from './facade';
 import { BASURAS, bolardo, cajaMadera, contenedor, conteinerMar, palmera, rampaMadera } from './props';
 import { Cielo } from './sky';
-import { civil } from '../car/trafficModel';
 
 const C = 60, LUNA = new Vector3(-0.4, 0.75, 0.5).normalize();
 export const ambiente = (nx: number, ny: number, nz: number, y: number, o: RGB) => { const u = ny * 0.5 + 0.5, m = Math.max(0, nx * LUNA.x + ny * LUNA.y + nz * LUNA.z), a = 0.72 + 0.28 * Math.min(1, Math.max(0, y) / 1.4 + (ny > 0.6 ? 1 : 0)); o[0] = (0.17 + 0.08 * u + 0.08 * m) * a; o[1] = (0.14 + 0.08 * u + 0.09 * m) * a; o[2] = (0.2 + 0.12 * u + 0.13 * m) * a; };
@@ -50,11 +50,10 @@ export class CityScene implements Escena3D {
     const cable = (a: V3, b: V3, flecha: number) => { const c = cel((a[0] + b[0]) / 2, (a[2] + b[2]) / 2).prop; let p = a; for (let k = 1; k <= 7; k++) { const t = k / 7, q: V3 = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - Math.sin(t * Math.PI) * flecha, a[2] + (b[2] - a[2]) * t]; c.bar(p, q, 0.055, hex(0x17141f), 0, 0.055, 3); p = q; } };
     for (const q of RECTS) { if (q.tipo === 'lote') continue; const v = q.eje === 'z', a = v ? q.z0 : q.x0, b = v ? q.z1 : q.x1, k0 = v ? q.x0 : q.z0, k1 = v ? q.x1 : q.z1; for (let t = a + 16; t < b - 16; t += range(r, 15, 26)) for (let k = 0; k < 2; k++) { const h = 7.2 + r() * 3, d = range(r, -7, 7), P = (e: number, f: number, y: number): V3 => { const X = v ? e : f, Z = v ? f : e; return [X, relieve(X, Z) + y, Z]; }; cable(P(k0 + 0.1, t, h), P(k1 - 0.1, t + d, h + r() * 1.5), 1.1 + r() * 0.8); } }
     // 4. utilería fija
-    const autos = ([0, 1, 2, 3] as const).map((t) => civil(t, 1));
     for (const s of SOLIDOS) {
       const y = relieve(s.x, s.z) + (esAsfalto(s.x, s.z) ? 0 : 0.15), c = cel(s.x, s.z), b = c.prop; if (s.tipo === 'poste') continue; b.place(s.x, y, s.z, s.yaw);
       if (s.tipo === 'contenedor') contenedor(b, s.v); if (s.tipo === 'caja') cajaMadera(b, 1.45); if (s.tipo === 'conteinerMar') conteinerMar(b, s.v, s.l, s.w, s.h); if (s.tipo === 'palma') palmera(b, s.v); if (s.tipo === 'bolardo') bolardo(b);
-      if (s.tipo === 'auto') { const g = autos[Math.floor(s.v * 4) % 4], col = new Color([0x8d8a92, 0x5b5762, 0x7a4a52, 0x4f6078, 0x8a7a5c][Math.floor(s.v * 5)]); for (const [G, tint] of [[g.pintura, col], [g.resto, new Color(0xffffff)]] as const) { const P = G.getAttribute('position'), K = G.getAttribute('color'), t = tint.clone().convertLinearToSRGB(); for (let i = 0; i < P.count; i += 3) { const A = (j: number): V3 => [P.getX(i + j), P.getY(i + j), P.getZ(i + j)], k = new Color(K.getX(i), K.getY(i), K.getZ(i)).convertLinearToSRGB(); b.tri(A(0), A(1), A(2), [k.r * t.r * 0.95, k.g * t.g * 0.95, k.b * t.b * 0.95]); } } }
+      if (s.tipo === 'auto') this.parados.push({ tipo: (Math.floor(s.v * 4) % 4) as Parado['tipo'], color: [0x8d8a92, 0x5b5762, 0x7a4a52, 0x4f6078, 0x8a7a5c][Math.floor(s.v * 5)], x: s.x, y, z: s.z, yaw: s.yaw, gol: [] });
       b.reset();
     }
     for (const q of RAMPAS) { const c = cel(q.x, q.z), y = relieve(q.x, q.z); c.prop.place(q.x, y, q.z, q.yaw); if (q.tipo === 'madera') rampaMadera(c.prop, q.l, q.w, q.h1); else { const b = c.prop, K = hex(0x8c8490); for (let k = 0; k < 11; k++) { const z = -q.l / 2 + (k + 0.5) * (q.l / 11), dz = q.l / 11; b.box(0, q.h1 / 2, z, q.w, q.h1, dz, K, L.CONCRETE, { scale: 3, noBottom: true }); b.box(-q.w / 2 - 0.03, q.h1 - 0.17, z, 0.08, 0.3, dz, [1, 0.8, 0.22], L.HAZARD, { scale: 1.3 }); } b.box(0, q.h1 - 0.17, q.l / 2 + 0.03, q.w, 0.3, 0.08, [1, 0.8, 0.22], L.HAZARD, { scale: 1.3 }); } c.prop.reset(); const p: RGB = [0.45, 0.85, 1]; luz.pon(q.x, y + 4, q.z, p, 0.5, 8); }
@@ -127,6 +126,8 @@ export class CityScene implements Escena3D {
   refresca() { this.tBas = 0; }
   /** Pieza suelta para lanzarla por el aire. */
   trozo(i: number): Mesh | null { const t = BASURA[i], b = this.basura.find((q) => q.tipo === t.tipo); if (!b) return null; const m = new Mesh(b.m.geometry, this.trozoMat); m.position.set(t.x, relieve(t.x, t.z) + 0.3, t.z); m.rotation.y = t.yaw; return m; }
+  /** Coches estacionados: los dibuja el mismo modelo que el tráfico. */
+  parados: Parado[] = [];
   espejoOn = true; radioEspejo = 125;
   dispose() { this.mats.forEach((m) => m.dispose()); this.group.traverse((o) => { const m = o as Mesh; if (m.geometry) m.geometry.dispose(); }); this.celdas = []; this.basura = []; }
 }

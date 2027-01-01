@@ -8,6 +8,8 @@ import { Vitrina } from './vitrina';
 import { clamp, damp } from '../game/rng';
 import { cargarManifest } from '../car/glb';
 import { cargaModelo } from '../car/modelos';
+import { cargaCoche } from '../car/carga';
+import { cargaTrafico } from '../car/trafficModel';
 import { nivelInicial, Ritmo } from '../game/ritmo';
 import { Damage } from '../car/damage';
 import { Carrera, type Modo, type Rival } from '../modes/race';
@@ -56,7 +58,7 @@ export class App {
   }
   async arranca(tocado = false) {
     if (tocado) { audio.inicia(); this.girado = true; }
-    this.ui.replaceChildren(h(`<div class="carga">${MARCA}<div class="bar"><i style="width:20%"></i></div></div>`)); await document.fonts?.ready; await Promise.all([document.fonts?.load('800 italic 40px "Barlow Condensed"'), document.fonts?.load('600 20px "Barlow Condensed"'), document.fonts?.load('20px Knewave'), document.fonts?.load('20px "Sedgwick Ave Display"')]).catch(() => {}); const m0 = modeloDe(datos.setup); await Promise.all([cargarManifest(), m0 ? cargaModelo(m0) : null]); if (tocado || (PRUEBA && !INTRO)) this.inicio(); else this.portada(); setInterval(() => void this.late(), 60000); let nf = 0;
+    this.ui.replaceChildren(h(`<div class="carga">${MARCA}<div class="bar"><i style="width:20%"></i></div></div>`)); await document.fonts?.ready; await Promise.all([document.fonts?.load('800 italic 40px "Barlow Condensed"'), document.fonts?.load('600 20px "Barlow Condensed"'), document.fonts?.load('20px Knewave'), document.fonts?.load('20px "Sedgwick Ave Display"')]).catch(() => {}); await Promise.all([cargarManifest(), cargaCoche(datos.setup, true)]); if (tocado || (PRUEBA && !INTRO)) this.inicio(); else this.portada(); setInterval(() => void this.late(), 60000); let nf = 0;
     const loop = (t: number) => { requestAnimationFrame(loop); if (this.pruebas || document.hidden) return; const dt = this.ritmo.tic(t, this.estado === 'carrera' && !this.pausa); if (!dt) return; this.cuadro(dt); if (++nf % 45 === 0) this.muestraFps(); }; requestAnimationFrame(loop);
   }
   // ------------------------------------------------------------- pantalla y calidad
@@ -64,7 +66,7 @@ export class App {
   private calAct = ''; private aplicaAjustes() { const a = datos.ajustes; audio.ajusta(a.volumen, a.silencio); audio.musicaVol(a.musica); audio.musicaLista(a.lista); audio.tipoMotor(piezaDe(datos.setup, 'motor').forma!); this.ent.autoGas = a.autoGas && TACTIL(); if (a.calidad === this.calAct) return; if (this.calAct) delete a.nivel; this.calAct = a.calidad; const n = navigator as { deviceMemory?: number; hardwareConcurrency?: number }; this.ritmo.configura(a.calidad === 'alto' ? 2 : a.calidad === 'rendimiento' ? 0 : a.nivel ?? nivelInicial(this.gpu(), n.deviceMemory, n.hardwareConcurrency), a.calidad === 'auto'); }
   tam() { const w = innerWidth, hh = innerHeight, tope = datos.ajustes.calidad === 'alto' ? 2 : [1, 1.35, 1.75][this.ritmo.nivel]; this.r.setPixelRatio(Math.min(devicePixelRatio || 1, tope)); this.r.setSize(w, hh, false); this.cam.aspect = w / hh; this.cam.updateProjectionMatrix(); if (this.estado === 'inicio') this.centra(); this.vista?.cam.aspecto(w, hh); }
   private muestraFps() { if (!this.verFps) return; const q = this.ritmo; this.verFps.textContent = `${Math.round(q.fps)} de ${Math.round(q.meta)} fps, ${q.tirones} tirones, nivel ${['ligero', 'medio', 'alto'][q.nivel]}, ${this.r.info.render.calls} dibujos, ${Math.round(this.r.info.render.triangles / 1000)}k tri, ×${this.r.getPixelRatio().toFixed(2)}`; if (!this.verFps.isConnected) document.body.append(this.verFps); }
-  private limpia() { this.nVit++; this.vit = null; apura(); this.ui.replaceChildren(); this.gar?.dispose(); this.gar = null; this.lob?.dispose(); this.lob = null; this.vista?.dispose(); this.vista = null; this.hud = null; this.scene = new Scene(); this.ent.activa = false; this.ent.suelta(); audio.motor(0, 0, 0, 0, false); }
+  private limpia() { this.nVit++; const fondo = !!this.vit; this.vit = null; if (fondo) this.tam(); apura(); this.ui.replaceChildren(); this.gar?.dispose(); this.gar = null; this.lob?.dispose(); this.lob = null; this.vista?.dispose(); this.vista = null; this.hud = null; this.scene = new Scene(); this.ent.activa = false; this.ent.suelta(); audio.motor(0, 0, 0, 0, false); }
   aviso(t: string) { this.ui.querySelector('.aviso')?.remove(); const e = h(`<div class="aviso" role="status">${esc(t)}</div>`); this.ui.append(e); setTimeout(() => e.remove(), 2600); }
   private ambiente(k: 'garaje' | 'noche') { this.luces = new LucesCoche(k); this.scene.add(this.luces); this.scene.environment = entorno(this.r, k); this.scene.environmentIntensity = k === 'noche' ? 1.35 : 1.1; }
 
@@ -86,6 +88,7 @@ export class App {
   /** Portada: el primer toque enciende el sonido (los navegadores no dejan antes). */
   private portada() { this.estado = 'inicio'; this.ponGaraje(); audio.musica('lista'); const e = h(`<button class="toque" aria-label="Empezar"><h1 aria-label="Undertuning">${MARCA}</h1><p>Toca para empezar</p></button>`); this.ui.replaceChildren(e); e.onclick = () => { audio.inicia(); audio.boton(); this.inicio(); }; }
   inicio() {
+    setTimeout(() => void cargaTrafico(), 2500); // se baja mientras eliges, para que la carrera no espere
     this.estado = 'inicio'; this.demo = null; if (!this.vit) { this.ponGaraje(); this.gar!.pon(datos.setup); } Object.assign(this.orb, { ty: 1.7, td: 7, tm: 0.6 }); const hoy = fechaMX(), t = tramoDe(hoy), m = datos.mejores[t.id], dias = vigente(datos.racha, hoy);
     const c = datos.setup.piezas.carroceria, f = mide(c), I = (k: string) => `<i class="ic">${ICONO[k]}</i>`; audio.musica('lista'); audio.musicaBaja(1);
     const e = h(`<div class="inicio"><div class="cab"><h1 aria-label="Undertuning">${MARCA}</h1><div class="lado"><div class="chicos"><button class="racha" data-r aria-label="Racha de ${dias} días">${I('fuego')}<span class="num">${dias}</span></button>${puedePantalla() ? `<button class="redondo solo-tactil" data-pc aria-label="Pantalla completa">${ICONO.pantalla}</button>` : ''}</div><div class="linea oculto" data-gente></div></div></div>
@@ -120,7 +123,9 @@ export class App {
       if (n !== this.nVit || this.estado !== 'inicio') return; const v = new Vitrina(this.r, structuredClone(datos.setup), Math.min(this.ritmo.nivel, 1) as 1); v.vista.cam.aspecto(innerWidth, innerHeight);
       try { await v.prepara(); } catch (e) { console.warn('Sin carrera de fondo', e); this.vitOk = false; if (n === this.nVit) v.vista.dispose(); return; } if (n !== this.nVit || this.estado !== 'inicio') { v.vista.dispose(); return; }
       const velo = h('<div class="fundido"></div>'); document.body.append(velo); await new Promise((ok) => setTimeout(ok, 260)); setTimeout(() => velo.classList.add('ido'), 60); setTimeout(() => velo.remove(), 700); if (n !== this.nVit || this.estado !== 'inicio') { v.vista.dispose(); return; }
-      this.gar?.dispose(); this.gar = null; this.scene = new Scene(); this.vit = v; this.vista = v.vista; let par = 0, ac = 0; this.cuadro = (dt) => { ac += dt; if (TACTIL() && par++ % 2) return; v.cuadro(ac); ac = 0; }; // en teléfonos, a la mitad de cuadros: es solo fondo
+      this.gar?.dispose(); this.gar = null; this.scene = new Scene(); this.vit = v; this.vista = v.vista; let t0 = 0, nc = -25, suma = 0, k = 0; const base = this.r.getPixelRatio(), M = [1, 0.8, 0.64, 0.5];
+      // todos los cuadros que dé la pantalla; si el teléfono no alcanza, primero baja la resolución del fondo y no la fluidez
+      this.cuadro = (dt) => { const t = performance.now(), d = t - t0; t0 = t; if (d < 200 && ++nc > 0) suma += d; if (nc >= 45) { if (suma / nc > (1000 / this.ritmo.meta) * 1.1 && k < M.length - 1) { this.r.setPixelRatio(base * M[++k]); if (k === 2) v.vista.sinEspejo(); this.r.setSize(innerWidth, innerHeight, false); } nc = -8; suma = 0; } v.cuadro(dt); };
     }, PRUEBA ? 200 : 1100);
   }
 
@@ -193,9 +198,12 @@ export class App {
   }
   private pon(q: Setup) { datos.setup = q; audio.tipoMotor(piezaDe(q, 'motor').forma!); this.demo = null; guarda(); this.gar?.pon(q); if (this.dano) this.gar?.auto.syncDamage(this.dano); }
   private quitaDemo() { if (this.demo) { this.demo = null; this.gar?.pon(datos.setup); } }
+  private nElige = 0;
   private async elige(p: Pieza) {
     audio.boton(); if (p.modelo && !(await cargaModelo(p.modelo))) { this.aviso('No se pudo descargar ese coche. Revisa tu conexión.'); return; }
-    const q = structuredClone(datos.setup); q.piezas[p.slot] = p.id; if (p.slot === 'carroceria') { if (p.modelo) { q.piezas.pintura = 'paint_fabrica'; q.piezas.rines = 'rin_fabrica'; q.piezas.colorRines = 'rincolor_fabrica'; q.piezas.vinil = 'vinil_nada'; } else ajustaFabrica(q); } if (derechos.tiene(p.id)) { this.pon(q); return; } this.demo = q; this.gar!.pon(q); // se prueba sin quedársela
+    const q = structuredClone(datos.setup); q.piezas[p.slot] = p.id; if (p.slot === 'carroceria') { if (p.modelo) { q.piezas.pintura = 'paint_fabrica'; q.piezas.rines = 'rin_fabrica'; q.piezas.colorRines = 'rincolor_fabrica'; q.piezas.vinil = 'vinil_nada'; } else ajustaFabrica(q); }
+    if (p.slot === 'rines' || p.slot === 'carroceria') { const n = ++this.nElige; await cargaCoche(q, true); if (n !== this.nElige || !this.gar) return; } // si tocas varios rines seguidos, gana el último
+    if (derechos.tiene(p.id)) { this.pon(q); return; } this.demo = q; this.gar!.pon(q); // se prueba sin quedársela
     if (p.origen === 'racha') this.aviso(`Solo prueba. Llega a ${p.dias} días de racha para quedártela.`); else { const k = PACKS.find((x) => x.id === p.pack)!; this.aviso(`Solo prueba. Viene en ${k.nombre}, en la tienda.`); }
   }
   private tienda() {
@@ -206,7 +214,7 @@ export class App {
   // ------------------------------------------------------------- meet
   lobX = 0; private lobV = 0; lobAuto = true;
   async meet() {
-    this.limpia(); this.estado = 'lobby'; this.cuadro = () => {}; this.ui.replaceChildren(h(`<div class="carga">${MARCA}<h2>Meet</h2></div>`)); const l: AutoMeet[] = [{ nombre: datos.ajustes.nombre, setup: datos.setup, bot: false, yo: true }, ...(await multijugador.lobby())]; await Promise.all(l.map((x) => { const m = modeloDe(x.setup); return m ? cargaModelo(m) : null; })); if (this.estado !== 'lobby') return; this.lob = new LobbyScene(l); this.scene.add(this.lob.group); this.ambiente('noche'); audio.ambiente('mar'); audio.musica('lista'); audio.musicaBaja(1); this.lobX = this.lobV = 0; this.lobAuto = true; let dir = -1, esp = 2.5;
+    this.limpia(); this.estado = 'lobby'; this.cuadro = () => {}; this.ui.replaceChildren(h(`<div class="carga">${MARCA}<h2>Meet</h2></div>`)); const l: AutoMeet[] = [{ nombre: datos.ajustes.nombre, setup: datos.setup, bot: false, yo: true }, ...(await multijugador.lobby())]; await Promise.all(l.map((x) => cargaCoche(x.setup, !!x.yo))); if (this.estado !== 'lobby') return; this.lob = new LobbyScene(l); this.scene.add(this.lob.group); this.ambiente('noche'); audio.ambiente('mar'); audio.musica('lista'); audio.musicaBaja(1); this.lobX = this.lobV = 0; this.lobAuto = true; let dir = -1, esp = 2.5;
     this.cuadro = (dt) => { const v = this.cam.aspect < 0.8; if (this.lobAuto) { esp -= dt; if (esp < 0) { this.lobX += dir * dt * 0.9; if (this.lobX < -(l.length - 3) * PASO_FILA) dir = 1; if (this.lobX > 0) { dir = -1; this.lobX = 0; esp = 2; } } } this.lobV = damp(this.lobV, this.lobX, 5, dt); this.encuadraMeet(v); this.lob?.enfoca(this.lobV); this.t += dt; this.r.render(this.scene, this.cam); };
     const e = h(`<div style="position:absolute;inset:0;pointer-events:none!important"><div class="barra" style="pointer-events:auto"><button class="x" data-x>Salir</button><h2>Meet</h2><button class="btn pri" data-f>Foto</button></div></div>`); this.ui.replaceChildren(e); $(e, '[data-x]').onclick = () => this.inicio(); $(e, '[data-f]').onclick = () => void this.foto(); this.ficha(0);
   }

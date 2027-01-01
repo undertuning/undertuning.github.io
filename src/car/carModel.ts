@@ -1,6 +1,6 @@
 import {
   BufferAttribute, BufferGeometry, CanvasTexture, Color, DynamicDrawUsage, Euler, Group, InstancedMesh, Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D,
-  MeshLambertMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3, Vector4,
+  MeshLambertMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector2, Vector3, Vector4,
 } from 'three';
 import { MeshBuilder, L } from '../game/meshbuilder';
 import { glowMaterial, haloMaterial } from '../game/materials';
@@ -8,20 +8,18 @@ import { hash3 } from '../game/rng';
 import { Setup, modeloDe, piezaDe } from '../tuning/setup';
 import type { Slot } from '../tuning/catalog';
 import { BODIES, TRACK_X, WHEEL_R, WHEEL_Y, WHEEL_Z } from './bodySpec';
-import { BodyGrid, buildShell, buildWheel, mkOut, SHAPES } from './shapes';
+import { BodyGrid, buildShell, mkOut, SHAPES } from './shapes';
+import { esRin3D, fondoRin, radioForma, ruedaRin } from './rines';
 import { carMaterial, CarUniforms, ModeloUniforms } from './carMaterial';
 import { geoCuerpo, modelo, Modelo, ESCAPES, RINES, radioRin, ruedaFabrica } from './modelos';
 import { caliper, discoFreno } from './frenos';
+import { FOCOS, v4 } from './luces';
 import type { Damage, Dent, Desprendible } from './damage';
 import { clonaGLB, tieneGLB } from './glb';
 import type { Boca } from '../game/escape';
 
 const ACABADO: Record<string, [number, number, number]> = { brillante: [0.25, 0.3, 0], metalizado: [0.62, 0.34, 0], mate: [0.1, 0.78, 0], perla: [0.45, 0.28, 0.85] };
 const E = new Euler(), Q = new Quaternion(), QC = new Quaternion(), V = new Vector3(), M0 = new Matrix4(), M1 = new Matrix4(), M2 = new Matrix4();
-const wheelGeo = new Map<string, BufferGeometry>();
-const radioForma = (ll: string, d: number) => Math.min(WHEEL_R - 0.026, (ll === 'perfilBajo' ? 0.262 : ll === 'grueso' ? 0.225 : 0.245) + (d - 17) * 0.0135);
-/** Anota en cada vértice dónde cae en la rueda: 0 a 1 en el rin, 1 a 2 en la cara de la llanta. */
-function marcaLlanta(g: BufferGeometry, r: number): BufferGeometry { const p = g.getAttribute('position'), u = g.getAttribute('uvl') as BufferAttribute; for (let i = 0; i < p.count; i++) { const q = Math.hypot(p.getY(i), p.getZ(i)); u.setW(i, q <= r ? q / r : 1 + Math.min(1, (q - r) / (WHEEL_R * 0.995 - r))); } return g; }
 /** Qué tan adentro va el freno en los rines de fábrica, para quedar detrás de los rayos. */
 const FONDO: Record<string, number> = { ronin_s: -0.05, bufalo_69: -0.03, kuro_gt: -0.055, sakura_r: -0.015, kaiju_gt: -0.05, kitsune_h: -0.05, shogun_evo: -0.045, cometa_67: -0.025 };
 /** Lo más que gira el dibujo de la llanta, en rad/s: más rápido, la pantalla la mostraría quieta o en reversa. */
@@ -71,8 +69,8 @@ export class CarModel {
   private ruedas!: InstancedMesh; private rx = [TRACK_X, TRACK_X]; private rz: number[] = WHEEL_Z; private ry = WHEEL_Y; private rs = [1, 1]; private ruedasT: InstancedMesh | null = null; private cuerpo: Mesh | null = null; private mod: Modelo | undefined; private nivel = -1;
   private def: Deformable[] = []; private disco!: InstancedMesh; private caraR: [number, number][] = []; private cerca = true;
   private lights!: Mesh; private lightCol!: Float32Array;
-  private halos!: Mesh; private glow!: Mesh; private beam!: Mesh; private shadow!: Mesh; private pisa!: Mesh;
-  private u: CarUniforms; private mu: ModeloUniforms; private mat: Material; private matM: Material; private matR: Material; private matF: Material; private matD: MeshLambertMaterial; private matC: MeshLambertMaterial; private disF!: InstancedMesh; private pin!: InstancedMesh; private rr = [0.24, 0.24]; private xf = 0; private glassMat: MeshStandardMaterial;
+  private glow!: Mesh; private beam!: Mesh; private shadow!: Mesh; private pisa!: Mesh;
+  private u: CarUniforms; private mu: ModeloUniforms; private mat: Material; private matM: Material; private matR: Material; private matF: Material; private matD: MeshLambertMaterial; private matC: MeshLambertMaterial; private disF!: InstancedMesh; private pin!: InstancedMesh; private rr = [0.24, 0.24]; private xf = [0, 0]; private haceR: ((lod: number) => [BufferGeometry, BufferGeometry | null]) | null = null; private glassMat: MeshStandardMaterial;
   private aplicados = 0; private lastVersion = -1; private ultDano: Damage | null = null; private rot = 0; private pieces: Partial<Record<Desprendible, Object3D>> = {};
   private own: { dispose(): void }[] = [];
   noche = 1;
@@ -83,7 +81,7 @@ export class CarModel {
       uPaint: { value: new Color() }, uVinylCol: { value: new Color() }, uRim: { value: new Color() }, uFlip: { value: new Color() },
       uNeon: { value: new Color(0) }, uCara: { value: new Vector4(0, 0, 0, 0) }, uCaraG: { value: new Vector3(0.5, 0.15, 0) }, uVinyl: { value: 0 }, uPaintKind: { value: new Vector3(0.3, 0.3, 0) },
     };
-    this.mu = { uMapa: { value: null }, uMasc: { value: null }, uFabrica: { value: 1 }, uLumRef: { value: 0.5 }, uVidrio: { value: new Vector4(0, 0, 0, 0.5) }, uFoco: { value: new Vector4(1, 1, 1, 1) }, uLuzD: { value: new Color() }, uLuzT: { value: new Color() }, uFreno: { value: 1 }, uRin: { value: new Vector4(0, 0.5, 1, 0) } };
+    this.mu = { uMapa: { value: null }, uMasc: { value: null }, uFabrica: { value: 1 }, uLumRef: { value: 0.5 }, uVidrio: { value: new Vector4(0, 0, 0, 0.5) }, uFoco: { value: new Vector4(1, 1, 1, 1) }, uLuzD: { value: new Color() }, uLuzT: { value: new Color() }, uFreno: { value: 1 }, uFA: { value: v4() }, uFB: { value: v4() }, uFT: { value: v4() }, uEst: { value: new Vector2(1, 1) }, uRin: { value: new Vector4(0, 0.5, 1, 0) } };
     this.mat = carMaterial(this.u, ligero); this.matM = carMaterial(this.u, ligero, this.mu); this.matR = carMaterial(this.u, ligero, undefined, true); this.matF = carMaterial(this.u, ligero, this.mu, true); this.matD = new MeshLambertMaterial({ vertexColors: true, flatShading: true, side: 2 }); this.matC = new MeshLambertMaterial({ vertexColors: true, flatShading: true, side: 2 });
     this.glassMat = new MeshStandardMaterial({ color: 0x101018, transparent: true, opacity: 0.85, roughness: 0.08, metalness: 0.2, flatShading: true, envMapIntensity: 1.5 });
     this.root.add(this.body); this.build();
@@ -135,6 +133,7 @@ export class CarModel {
 
     // focos: color propio × tinte; se apagan por esquina al romperse
     const tf = new Color(piezaDe(s, 'tinteFocos').color!).convertLinearToSRGB(), tr = new Color(piezaDe(s, 'tinteTraseros').color!).convertLinearToSRGB();
+    if (mod) { const q = FOCOS[mod.id]; this.mu.uFA.value.copy(v4(q.a)); this.mu.uFB.value.copy(v4(q.b)); this.mu.uFT.value.copy(v4(q.t)); this.mu.uEst.value.set(q.d, q.e); }
     const lb = main.lights; this.mu.uLuzD.value.set(piezaDe(s, 'tinteFocos').color!); this.mu.uLuzT.value.setRGB(0.9, 0.05, 0.03).multiply(new Color(piezaDe(s, 'tinteTraseros').color!));
     if (F) for (const [i, z] of F.ejes.entries()) lb.box(0, F.radio * 1.42, z, (F.via[i] - F.ancho * 0.45) * 2, F.radio * 1.05, F.radio * 2.0, [0.03, 0.03, 0.035], L.EMIS); // fondo del paso de rueda
     for (let i = 0; i < lb.p.length; i += 3) { const c = lb.p.a[i + 2] > 0 ? tf : tr; lb.c.a[i] *= c.r; lb.c.a[i + 1] *= c.g; lb.c.a[i + 2] *= c.b; }
@@ -145,13 +144,6 @@ export class CarModel {
     lg.setAttribute('color', new BufferAttribute(this.lightCol.slice(), 3));
     const lm = new MeshBasicMaterial({ vertexColors: true, fog: false, side: 2 }); this.lights = new Mesh(lg, lm); this.lights.name = 'focos'; this.body.add(this.lights); this.track(this.lights); this.own.push(lm);
 
-    // halos de foco: dos adelante, dos atrás
-    const hb = new MeshBuilder(), hq = (x: number, y: number, z: number, r: number, c: Color, k: number, f: number) => hb.quad([x - r * f, y - r, z], [x + r * f, y - r, z], [x + r * f, y + r, z], [x - r * f, y + r, z], [c.r * k, c.g * k, c.b * k], L.EMIS);
-    const fz = F ? F.zf - 0.03 : G.p(3, 3)[2] + 0.12, bz = F ? F.zt - 0.04 : G.p(G.last - 2.2, 3)[2] - 0.08, hd = F?.del ?? [0.62, 0.6], ht = F?.tra ?? [0.6, 0.75], red = new Color(1 * tr.r, 0.12 * tr.g, 0.08 * tr.b);
-    for (const x of [hd[0], -hd[0]]) hq(x, hd[1], fz, 0.3, tf, 0.5, 1);
-    for (const x of [ht[0], -ht[0]]) hq(x, ht[1], bz, 0.3, red, 0.4, -1);
-    const hm = haloMaterial(); hm.side = 0; this.halos = new Mesh(hb.geometry(), hm); this.halos.renderOrder = 6; this.body.add(this.halos); this.own.push(hm);
-
     // placas
     const pl = piezaDe(s, 'matricula'), pt = placaTexture(s.placa, pl.color!, pl.color2!), pm = new MeshStandardMaterial({ map: pt, roughness: 0.6 }); this.own.push(pt, pm);
     const p1 = new Mesh(new PlaneGeometry(0.42, 0.2), pm), p2 = new Mesh(new PlaneGeometry(0.36, 0.17), pm);
@@ -159,9 +151,9 @@ export class CarModel {
     if (F) { p1.position.set(0, F.placa[0], F.placa[1] - 0.012); p1.scale.setScalar(0.92); this.body.add(p1); } else { this.pieces.defensaTrasera?.add(p1); this.pieces.defensaDelantera?.add(p2); }
 
     // ruedas: delantera izq/der, trasera izq/der
-    const fab = !!mod && !!piezaDe(s, 'rines').fabrica; let wm = this.matR, wg: BufferGeometry, wt: BufferGeometry | null = null;
+    const fab = !!mod && !!piezaDe(s, 'rines').fabrica; let wm = this.matR, wg: BufferGeometry, wt: BufferGeometry | null = null; this.haceR = null;
     if (fab) { const hace = (d: number) => ruedaFabrica(mod, this.ligero ? 1 : 0, piezaDe(s, 'llantas').forma!, d); wg = hace(s.ajuste.diamD); if (s.ajuste.diamT !== s.ajuste.diamD) wt = hace(s.ajuste.diamT); wm = this.matF; } else {
-      const forma = piezaDe(s, 'rines').forma!, hace = (d: number) => { const key = `${forma === 'fabrica' ? 'seis' : forma}|${piezaDe(s, 'llantas').forma}|${d}`; let g = wheelGeo.get(key); if (!g) { const [a, b2] = key.split('|'); g = marcaLlanta(geo(buildWheel(a, b2, d), true), radioForma(b2, d)); wheelGeo.set(key, g); } return g; }; wg = hace(s.ajuste.diamD); if (s.ajuste.diamT !== s.ajuste.diamD) wt = hace(s.ajuste.diamT);
+      const f0 = piezaDe(s, 'rines').forma!, forma = esRin3D(f0) ? f0 : 'seis', LL = piezaDe(s, 'llantas').forma!, A = s.ajuste; this.haceR = (lod) => [ruedaRin(forma, LL, A.diamD, lod), A.diamT !== A.diamD ? ruedaRin(forma, LL, A.diamT, lod) : null]; [wg, wt] = this.haceR(this.ligero ? 1 : 0);
       if (tieneGLB(s.piezas.rines)) clonaGLB(s.piezas.rines, 'rines', '#fff')!.traverse((o) => { const m = o as Mesh; if (m.isMesh) { wg = m.geometry; wm = m.material as Material; } });
     }
     this.rx = F?.via ?? [TRACK_X, TRACK_X]; this.rz = F?.ejes ?? WHEEL_Z; this.ry = F?.radio ?? WHEEL_Y; this.rs = fab ? [1, 1] : [Math.min(1.12, (F?.ancho ?? 0.25) / 0.25), this.ry / WHEEL_Y];
@@ -169,7 +161,7 @@ export class CarModel {
     if (wt) { this.ruedas.count = 2; const t = (this.ruedasT = new InstancedMesh(wt, wm, 2)); t.name = 'ruedasT'; t.instanceMatrix.setUsage(DynamicDrawUsage); t.frustumCulled = false; this.root.add(t); } // dos medidas de rin: un dibujo por eje
 
     // freno: el disco gira con la rueda, el caliper se queda quieto
-    const LL = piezaDe(s, 'llantas').forma!, rad = (d: number) => (fab ? radioRin(mod, LL, d) : radioForma(LL, d) * this.rs[1]); this.rr = [rad(s.ajuste.diamD) * 0.96, rad(s.ajuste.diamT) * 0.96]; this.xf = fab ? FONDO[mod.id] ?? 0 : piezaDe(s, 'rines').forma === 'hondo' ? -0.035 : 0.012; this.disF = new InstancedMesh(discoFreno(piezaDe(s, 'frenos').forma!), this.matD, 4); this.disF.name = 'frenos'; this.pin = new InstancedMesh(caliper(), this.matC, 4); this.pin.name = 'calipers'; for (const q of [this.disF, this.pin]) { q.instanceMatrix.setUsage(DynamicDrawUsage); q.frustumCulled = false; this.root.add(q); }
+    const LL = piezaDe(s, 'llantas').forma!, rad = (d: number) => (fab ? radioRin(mod, LL, d) : radioForma(LL, d) * this.rs[1]); const kr = fab ? 0.96 : 0.89; this.rr = [rad(s.ajuste.diamD) * kr, rad(s.ajuste.diamT) * kr]; { const f0 = piezaDe(s, 'rines').forma!, f = esRin3D(f0) ? f0 : 'seis'; this.xf = fab ? [FONDO[mod.id] ?? 0, FONDO[mod.id] ?? 0] : [s.ajuste.diamD, s.ajuste.diamT].map((d) => fondoRin(f, radioForma(LL, d)) * this.rs[0] - 0.088); } this.disF = new InstancedMesh(discoFreno(piezaDe(s, 'frenos').forma!), this.matD, 4); this.disF.name = 'frenos'; this.pin = new InstancedMesh(caliper(), this.matC, 4); this.pin.name = 'calipers'; for (const q of [this.disF, this.pin]) { q.instanceMatrix.setUsage(DynamicDrawUsage); q.frustumCulled = false; this.root.add(q); }
     // calcomanías de suelo: sombra, neón y faros
     const flat = (tex: string, w: number, l: number, y: number, ro: number) => {
       const g = new PlaneGeometry(w, l); g.rotateX(-Math.PI / 2); const m = glowMaterial(tex); this.own.push(m, g);
@@ -184,7 +176,7 @@ export class CarModel {
   }
 
   /** Nivel de detalle del cuerpo (0 = completo). Solo cambia qué índices se dibujan: no sube nada a la GPU. */
-  detalle(n: number) { this.cerca = n < 2; if (!this.mod || !this.cuerpo || n === this.nivel) return; this.nivel = n; this.cuerpo.geometry.setDrawRange(...this.mod.niveles[Math.min(n, this.mod.niveles.length - 1)]); }
+  detalle(n: number) { if (this.haceR && this.cerca !== n < 2) { const [a, b] = this.haceR(n < 2 ? (this.ligero ? 1 : 0) : 2); this.ruedas.geometry = a; if (this.ruedasT && b) this.ruedasT.geometry = b; } this.cerca = n < 2; if (!this.mod || !this.cuerpo || n === this.nivel) return; this.nivel = n; this.cuerpo.geometry.setDrawRange(...this.mod.niveles[Math.min(n, this.mod.niveles.length - 1)]); }
 
   /** 1 = noche (faros marcados), 0 = atardecer. */
   setNoche(n: number) { this.noche = n; this.beam.visible = n > 0.1; (this.beam.material as MeshBasicMaterial).opacity = 0.42 * n; }
@@ -235,9 +227,6 @@ export class CarModel {
       c[i * 3] = this.lightCol[i * 3] * k; c[i * 3 + 1] = this.lightCol[i * 3 + 1] * k; c[i * 3 + 2] = this.lightCol[i * 3 + 2] * k;
     }
     C.needsUpdate = true;
-    const h = this.halos.geometry; let n = 0; const idx: number[] = [];
-    for (let q = 0; q < 4; q++) if (!b[q]) { for (let k = 0; k < 6; k++) idx.push(q * 6 + k); n++; }
-    h.setIndex(idx); this.halos.visible = n > 0;
     (this.beam.material as MeshBasicMaterial).opacity = 0.42 * this.noche * (b[0] && b[1] ? 0 : b[0] || b[1] ? 0.55 : 1);
   }
   repair() {
@@ -258,7 +247,7 @@ export class CarModel {
     this.disF.visible = this.pin.visible = this.cerca; for (let i = 0; i < 4; i++) {
       const f = flat[i], d = i < 2 ? 0 : 1, izq = i % 2 === 0; E.set(0, (izq ? 0 : Math.PI) + (d ? 0 : steer), 0); Q.setFromEuler(E); if (this.camber) { E.set(0, 0, (izq ? 1 : -1) * this.camber); QC.setFromEuler(E); Q.premultiply(QC); } E.set((izq ? 1 : -1) * this.rot + (f ? Math.sin(this.rot * 2) * 0.05 : 0), 0, 0); M1.makeRotationFromEuler(E); // el giro va primero, la dirección después
       V.set((izq ? 1 : -1) * (this.rx[d] + this.off[d]), this.ry * (f ? 0.8 : 1) + (eje ? eje.cae[i] : 0), this.rz[d]); if (eje) { E.set(eje.pitch, 0, eje.roll); QC.setFromEuler(E); V.applyQuaternion(QC); V.y += eje.y; Q.premultiply(QC); } M0.makeScale(this.rs[0] * (f ? 1.16 : 1), this.rs[1], this.rs[1]); M1.multiply(M0); M0.makeRotationFromQuaternion(Q); if (f) { M2.makeScale(1, 0.84, 1); M0.premultiply(M2); } M0.multiply(M1).setPosition(V); if (this.ruedasT && d) this.ruedasT.setMatrixAt(i - 2, M0); else this.ruedas.setMatrixAt(i, M0);
-      if (this.disF.visible) { const rr = this.rr[d]; M0.makeRotationFromQuaternion(Q).setPosition(V); M2.makeTranslation(this.xf, 0, 0); M0.multiply(M2); M1.makeRotationX((izq ? 1 : -1) * this.rot); M2.makeScale(1, rr, rr); M1.multiply(M2); M1.premultiply(M0); this.disF.setMatrixAt(i, M1); M2.makeScale(1, rr, izq ? rr : -rr); M0.multiply(M2); this.pin.setMatrixAt(i, M0); M2.makeScale(1, 0.84, 1); }
+      if (this.disF.visible) { const rr = this.rr[d]; M0.makeRotationFromQuaternion(Q).setPosition(V); M2.makeTranslation(this.xf[d], 0, 0); M0.multiply(M2); M1.makeRotationX((izq ? 1 : -1) * this.rot); M2.makeScale(1, rr, rr); M1.multiply(M2); M1.premultiply(M0); this.disF.setMatrixAt(i, M1); M2.makeScale(1, rr, izq ? rr : -rr); M0.multiply(M2); this.pin.setMatrixAt(i, M0); M2.makeScale(1, 0.84, 1); }
       if (this.disco.visible) { const [cx, cr] = this.caraR[d]; M1.makeScale(1, cr, cr); M1.setPosition(cx * this.rs[0], 0, 0); M0.makeRotationFromQuaternion(Q); if (f) M0.premultiply(M2); M0.setPosition(V).multiply(M1); this.disco.setMatrixAt(i, M0); }
     }
     if (this.cerca) this.disF.instanceMatrix.needsUpdate = this.pin.instanceMatrix.needsUpdate = true; this.ruedas.instanceMatrix.needsUpdate = true; if (this.disco.visible) this.disco.instanceMatrix.needsUpdate = true; if (this.ruedasT) this.ruedasT.instanceMatrix.needsUpdate = true;

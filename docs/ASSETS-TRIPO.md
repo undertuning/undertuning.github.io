@@ -29,10 +29,6 @@ Medidas del coche base: 4.5 m de largo, 1.78 m de ancho, 1.29 m de alto. Ejes en
 |---|---|---|---|---|---|
 | 1 | `body_kitsune.glb` | carroceria | 0, 0, 0 | 6,000 | Coupé japonés original de los 2000, vista 3/4, sin defensas, cofre, alerón, espejos ni ruedas |
 | 2 | `body_torii.glb` | carroceria | 0, 0, 0 | 6,000 | Coupé original más cuadrado, hombros marcados, mismas partes fuera |
-| 3 | `rin_seis.glb` | rines | centro de rueda | 600 | Rin de seis puntas con llanta, cara exterior hacia +X |
-| 4 | `rin_cinco.glb` | rines | centro de rueda | 600 | Rin de cinco dobles |
-| 5 | `rin_malla.glb` | rines | centro de rueda | 800 | Rin de malla de diez puntas |
-| 6 | `rin_turbo.glb` | rines | centro de rueda | 500 | Tapa tipo ventilador |
 | 7 | `def_del_drift.glb` | defensaDelantera | 0, 0.33, 2.0 | 900 | Defensa agresiva con intercooler visible |
 | 8 | `def_del_circuito.glb` | defensaDelantera | 0, 0.33, 2.0 | 900 | Defensa con splitter y aletas |
 | 9 | `def_del_calle.glb` | defensaDelantera | 0, 0.33, 2.0 | 600 | Defensa discreta |
@@ -70,3 +66,14 @@ Un coche entero (como los ocho de `public/autos`) sigue otro camino, porque los 
 ## Escenario
 
 El cargador actual solo cubre piezas de coche. Personas, grúas, palmeras y contenedores siguen siendo procedurales; pasarlos a GLB pide código nuevo.
+
+## Rines y tráfico (0.7.0)
+
+Estos no van en `public/models`. Se exportan de Tripo como GLB (textura de 1024) y se convierten una vez:
+
+```
+cd tools/autos && npm install && ln -s ../autos/node_modules ../piezas/node_modules
+node tools/piezas/rines.mjs carpeta-con-glb      # public/rines
+node tools/piezas/civiles.mjs carpeta-con-glb    # public/trafico
+node tools/miniaturas.mjs rines                  # miniaturas del taller, con npm run dev abierto
+```

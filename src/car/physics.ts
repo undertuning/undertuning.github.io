@@ -8,7 +8,7 @@ import type { Track } from '../track/types';
  */
 export const CAR = {
   VMAX: 69, ACEL: 11.5, FRENO: 19, REVERSA: 9, GRAV: 16, LARGO: 2.12, ANCHO: 0.92,
-  AGARRE: 8, AGARRE_DRIFT: 2.1, GLAT: 17, MASA: 1,
+  AGARRE: 8, AGARRE_DRIFT: 2.1, GLAT: 24, MASA: 1, /** Qué tan rápido responde el volante y cuánta viveza pierde a tope. */ RESP: 9.5, VIVO: 10.2, CALMA: 1.6, /** Cuánto regresa la nariz al muro cuando la cola lo roza y ya vas de salida. */ BARDA: 0,
 } as const;
 
 /** Factores sobre CAR. Van con el coche, nunca con una pieza. */
@@ -71,7 +71,7 @@ export class CarSim {
     let vf = this.vx * sn + this.vz * cs; // avance
     let vl = this.vx * cs - this.vz * sn; // lateral hacia +X local (izquierda)
     const np = this.nPonchadas, agarreP = 1 - 0.13 * np, vmax = CAR.VMAX * E.vmax * (this.tTurbo > 0 ? TURBO.PUNTA : 1) * (1 + 0.05 * this.rebufo) * (1 - 0.09 * np);
-    this.steer = damp(this.steer, clamp(inp.steer, -1, 1), Math.abs(inp.steer) > 0.05 ? 7 - Math.min(1, Math.abs(vf) / 60) : 10, dt);
+    this.steer = damp(this.steer, clamp(inp.steer, -1, 1), Math.abs(inp.steer) > 0.05 ? CAR.RESP - Math.min(1, Math.abs(vf) / 60) : CAR.RESP + 3, dt);
     this.frenando = inp.freno > 0.1 && vf > 0.5;
     // soltar y volver a pisar truena el escape. La primera pisada y las que siguen a un frenado salen normales
     this.tTrueno -= dt; if (inp.gas > 0.5) { if (this.tGas < 0) { if (this.tGas < -0.05 && this.tGas > -2.5 && !this.conFreno && this.rpm > 0.24 && vf > 3 && this.tTrueno <= 0 && !D.muerto) { this.tTrueno = 0.16; this.ev.push({ t: 'pisa', f: Math.min(1, 0.45 + this.rpm * 0.6) }); } this.tGas = 0; } this.tGas += dt; }
@@ -98,12 +98,12 @@ export class CarSim {
 
       // giro objetivo limitado por agarre lateral; +steer = derecha (yaw disminuye)
       // frenar carga el eje delantero y ayuda a meter la nariz; acelerar lo descarga y abre la curva
-      const peso = 1 + clamp(-this.accel * 0.006, -0.055, 0.1), lat = CAR.GLAT * peso * E.agarre * (1 - 0.6 * at) * agarreP * (this.derrape ? 1.5 : 1), rGeom = av / 5.2, rGrip = lat / Math.max(av, 6);
+      const peso = 1 + clamp(-this.accel * 0.006, -0.055, 0.1), lat = CAR.GLAT * peso * E.agarre * (1 - 0.6 * at) * agarreP * (this.derrape ? 1.12 : 1), rGeom = av / 5.2, rGrip = lat / Math.max(av, 6);
       let w = -this.steer * Math.min(rGeom, rGrip * 1.02, this.derrape ? 2.5 : 1.9) * Math.sign(vf || 1);
       // llanta ponchada: jala hacia su lado (+yaw = izquierda)
       const jala = (this.ponchadas[0] ? 1 : 0) + (this.ponchadas[2] ? 0.6 : 0) - (this.ponchadas[1] ? 1 : 0) - (this.ponchadas[3] ? 0.6 : 0);
       w += jala * 0.085 * Math.min(1, av / 14) * (18 / Math.max(18, av));
-      this.yawRate = damp(this.yawRate, w, (this.derrape ? 5 : 8.6 - 1.6 * Math.min(1, av / 55)) * (1 - 0.8 * at), dt);
+      this.yawRate = damp(this.yawRate, w, (this.derrape ? 5 : CAR.VIVO - CAR.CALMA * Math.min(1, av / 55)) * (1 - 0.8 * at), dt);
       const k = this.derrape ? CAR.AGARRE_DRIFT / E.derrape + (inp.mano ? -0.7 : inp.gas ? 0 : 1.2) : CAR.AGARRE * (1 - 0.72 * at) * agarreP, vl0 = vl;
       vl *= Math.exp(-k * dt);
       if (this.derrape) vf += Math.sign(vf) * (Math.abs(vl0) - Math.abs(vl)) * 0.55; // conserva impulso al salir del derrape
@@ -190,8 +190,9 @@ export class CarSim {
     this.vx += nx * Math.max(j, -vn * (contra === 'muro' || contra === 'objeto' ? 1.02 : 0)); this.vz += nz * Math.max(j, -vn * (contra === 'muro' || contra === 'objeto' ? 1.02 : 0));
     // rozar frena según la fuerza del contacto
     const tx = -nz, tz = nx, vt = this.vx * tx + this.vz * tz, fr = Math.min(Math.abs(vt), (contra === 'muro' ? 0.17 : 0.09) * j) * Math.sign(vt); this.vx -= tx * fr; this.vz -= tz * fr;
-    const gira = f > 5 ? 0.045 + Math.min(0.1, (f - 5) * 0.009) : 0.045; this.yawRate += clamp(brazo * j * gira, -3.4, 3.4);
-    if (f > 6) { this.aturde = Math.max(this.aturde, Math.min(1.1, (f - 5) * 0.05)); this.derrape = false; }
+    const gira = f > 5 ? 0.045 + Math.min(0.1, (f - 5) * 0.009) : 0.045; // al despegarse de la barda la cola roza y quiere regresar la nariz contra el muro: si el volante ya va hacia afuera, no lo hace
+    const sale = contra === 'muro' && this.steer * nlx < -0.1; let dy = clamp(brazo * j * gira, -3.4, 3.4); if (sale && dy * this.steer > 0) dy *= f < 9 ? CAR.BARDA : 0.5; this.yawRate += dy;
+    if (f > 6) { this.aturde = Math.max(this.aturde, Math.min(1.1, (f - 5) * 0.05) * (sale ? 0.5 : 1)); this.derrape = false; }
     if (f > 2.2) {
       const ardia = this.dano.fuego, zona = this.dano.hit(lx, 0.55, lz, nlx, 0, nlz, f); if (this.dano.fuego && !ardia) this.ev.push({ t: 'fuego' });
       this.ev.push({ t: 'golpe', f, zona, x: px, y: this.y + 0.55, z: pz, nx, nz, contra });

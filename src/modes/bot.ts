@@ -40,7 +40,7 @@ export class Bot {
       const av = Math.max(6, Math.abs(v)), k = P.curva(pr.s + v * 0.28), tope = Math.min(av / 5.2, (CAR.GLAT * c.esp.agarre) / av, 1.9); this.inp.steer = clamp(-(k * v) / tope - (ang - (P.curva(pr.s + look * 0.5) * look) / 2) * 3.3 + (c.yawRate - k * v) * 0.12, -1, 1);
     }
     // velocidad segura por curvatura dentro de la distancia de frenado
-    let vs = 999; const ag = c.esp.agarre * (this.tr.carriles ? 10.4 + 2.6 * this.habilidad : 12.5 + 3 * this.habilidad) * (1 - 0.12 * c.nPonchadas);
+    let vs = 999; const ag = c.esp.agarre * (this.tr.carriles ? 12 + 3 * this.habilidad : 14 + 3.4 * this.habilidad) * (1 - 0.12 * c.nPonchadas);
     for (let a = 0; a < 8 + (v * v) / 24; a += P.paso * 2) { const k = Math.abs(P.curva(pr.s + a)); if (k > 0.002) vs = Math.min(vs, Math.sqrt(ag / k + 2 * 12 * Math.max(0, a - 4))); }
     if (R.atajo) vs = Math.min(vs, 27 + 5 * this.habilidad);
     let techo = c.esp.vmax * (57 + 8 * this.habilidad); if (delta > 40) techo *= 1 - Math.min(0.12, (delta - 40) / 1500); // si se escapa, afloja; nunca corre de más

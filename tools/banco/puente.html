@@ -1,13 +1,13 @@
 <!doctype html><meta charset="utf-8"><base href="/"><style>body{margin:0;background:#222}canvas{display:block}</style><script type="module">
 import * as T from 'three';
-import { CarModel } from '/src/car/carModel.ts'; import { TraficoModel } from '/src/car/trafficModel.ts';
+import { CarModel } from '/src/car/carModel.ts'; import { cargaTrafico, TraficoModel } from '/src/car/trafficModel.ts';
 import { setupAleatorio } from '/src/tuning/setup.ts'; import { entorno, LucesCoche } from '/src/game/envmap.ts';
 import { BridgeScene } from '/src/track/bridgeScene.ts'; import { BridgeTrack } from '/src/track/bridgeTrack.ts'; import { Efectos } from '/src/game/fx.ts'; import { Trafico } from '/src/track/traffic.ts';
 const q=new URLSearchParams(location.search); const r=new T.WebGLRenderer({antialias:true}); r.setSize(innerWidth,innerHeight); document.body.append(r.domElement);
 const tr=new BridgeTrack(), es=new BridgeScene(tr), s=new T.Scene(); s.environment=entorno(r,'atardecer'); s.environmentIntensity=.75; const l=new LucesCoche('atardecer'); s.add(l,es.group);
 const S0=+(q.get('s')||300); const f=tr.camino.en(S0+9,8); es.update(f.x,f.y,f.z,S0,true);
 l.sigue(f.x,f.y,f.z,[[0,4,9],[-4,7,-8]]);
-const tf=new Trafico(tr,5); for(let i=0;i<40;i++)tf.step(.1); const tm=new TraficoModel(false); s.add(tm.group); tm.update(tf.v,f.x,f.z,700);
+const tf=new Trafico(tr,5); for(let i=0;i<40;i++)tf.step(.1); const tm=new TraficoModel(await cargaTrafico(),false); s.add(tm.group); tm.update(tf.v,f.x,f.z,700);
 const fx=new Efectos(false); s.add(fx.group); const defs=[[4.6,7.2,'paint_rojo','neon_cian','rincolor_plata','spoiler_medio',0],[8.3,10.2,'paint_cian','neon_magenta','rincolor_magenta','spoiler_medio',0],[6.4,17.4,'paint_amarillo','neon_verde','rincolor_verde','spoiler_gt',0],[11.6,16.8,'paint_morado','neon_naranja','rincolor_naranja','spoiler_medio',.35]];
 for(const [d,ds,p,n,rc,sp,ya] of defs){const c=new CarModel(setupAleatorio(3,{pintura:p,neon:n,colorRines:rc,spoiler:sp,vinil:'vinil_nada',carroceria:'body_kitsune',vidrios:'vidrio_oscuro',cofre:'cofre_toma',defensaTrasera:'def_tra_calle'}));c.setNoche(0);c.sombra(0,-1.6,1.45);const m=tr.camino.en(S0+ds,d);c.root.position.set(m.x,m.y,m.z);c.root.rotation.y=m.yaw+ya;c.update(0,0,-ya,[0,0,0,0].map(()=>false),0,0);s.add(c.root); for(let i=0;i<5;i++){fx.humo(m.x+(i%2?.8:-.8),m.y,m.z-2.4,0,-2,.5,.95);} fx.chispas(m.x,m.y+.3,m.z-2.3,ya?16:7,0,-3);} for(let i=0;i<3;i++)fx.update(.04);
 const cam=new T.PerspectiveCamera(+(q.get('fov')||58),innerWidth/innerHeight,.4,2600); const c0=tr.camino.en(S0-1.5,+(q.get('d')||8.6)), c1=tr.camino.en(S0+30,+(q.get('d1')||5.2)); cam.position.set(c0.x,c0.y+(+(q.get('h')||5.6)),c0.z); cam.lookAt(c1.x,c1.y-1.6,c1.z);

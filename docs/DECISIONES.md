@@ -98,3 +98,12 @@ GitHub Pages solo sirve archivos: no hay salas, presencia ni pagos reales. `src/
 - **Rines de fábrica editables.** La rueda importada se estira por radio: el metal crece, el hule encoge y el tamaño por fuera no cambia. El color se pinta por luminosidad para conservar el sombreado. Los huecos oscuros se calan para ver el freno.
 - **Frenos y llantas.** Disco ventilado, hiperventilado o carbocerámico, diez colores de caliper y franja de color con ancho y posición. Solo apariencia: el frenado es igual con todos.
 - **Tráfico.** Cinco tipos con caja de choque propia. Cada vehículo guarda hasta tres golpes y el vértice se hunde en la tarjeta de video, sin copiar geometría. Un chocado sigue chocado mientras cualquier corredor lo pueda ver; cuando todos ya pasaron, vuelve como nuevo. Los de atrás hacen fila en vez de atravesarlo. En la ciudad no hay camiones porque las calles son angostas.
+
+## 0.7.0
+
+- **Rines.** Los ocho rines hechos por código se borraron. Ahora son diez, generados en Tripo a partir de imágenes de Google Flow: entre 7,500 y 9,700 triángulos de cerca, 2,400 a media distancia y 620 de lejos. `tools/piezas/rines.mjs` los convierte y cada coche baja solo el suyo (unos 190 KB). Un guardado con «Plato Hondo», que ya no existe, abre con «Seis Atornillado».
+- **Llantas.** La llanta se tornea en el momento según perfil y diámetro, con costado curvo y canales. El freno se acomoda detrás de los rayos de cada rin.
+- **Tráfico.** Cinco vehículos de Tripo con entre 8,500 y 9,500 triángulos; a distancia bajan a 2,600 y 640. De lejos usan retratos del coche (lado, techo, frente y atrás) en vez del atlas, para que no se rompa la textura. Los estacionados de la ciudad usan los mismos modelos con las luces apagadas. Las cajas de choque no cambiaron.
+- **Dirección.** Más agarre lateral (17 a 24) y respuesta más rápida; al alejarte de un muro ya no te jala de regreso. En una vuelta simulada a El Nudo los toques de pared bajan de 24 a 9. La velocidad máxima y la aceleración son las mismas; los bots usan la misma física.
+- **Luces.** Faros y calaveras se dibujan dentro de la mica medida en cada coche. Se quitó el resplandor blanco flotante.
+- **Fondo del menú.** El escenario se carga alrededor del coche que sigue la cámara, y la toma se elige revisando antes que no la tape un vehículo ni un puente. Corre a todos los cuadros; si el equipo no alcanza, baja la resolución del fondo.

@@ -317,8 +317,10 @@ export const SHAPES: Record<string, Record<string, Build>> = {
   focosDelanteros: {
     filo: (G, o) => {
       housing(G, o); const S = new Sym(o.lights);
-      G.strip(S, 2.15, 3.3, (t) => 2.55 - 0.1 * t, (t) => 3.45 + 0.1 * t, 0.022, [1, 1, 1], M.LIGHT);
-      G.strip(S, 3.55, 4.6, (t) => 2.6 + 0.5 * t, () => 3.6, 0.022, [0.75, 0.75, 0.75], M.LIGHT);
+      // carcasa ahumada, dos proyectores y una tira abajo
+      G.strip(S, 2.15, 3.3, (t) => 2.55 - 0.1 * t, (t) => 3.45 + 0.1 * t, 0.016, LENTE, M.LIGHT); G.strip(S, 3.55, 4.6, (t) => 2.6 + 0.5 * t, () => 3.6, 0.016, LENTE, M.LIGHT);
+      G.strip(S, 2.2, 3.26, () => 2.58, () => 2.7, 0.022, [1, 1, 1], M.LIGHT); for (const x of [2.3, 2.82]) { G.strip(S, x, x + 0.36, () => 2.86, () => 3.36, 0.02, [0.42, 0.43, 0.47], M.LIGHT); G.strip(S, x + 0.07, x + 0.29, () => 2.96, () => 3.26, 0.026, [1, 1, 1], M.LIGHT); }
+      G.strip(S, 3.62, 3.95, () => 3.0, () => 3.4, 0.02, [0.95, 0.5, 0.1], M.LIGHT);
     },
     aros: (G, o) => {
       housing(G, o);
@@ -339,21 +341,20 @@ export const SHAPES: Record<string, Record<string, Build>> = {
     },
   },
   focosTraseros: {
+// Cada una lleva carcasa oscura, mica ahumada y la luz solo en tiras o aros. Blanco = reversa, ámbar = direccional.
     bloque: (G, o) => {
-      const S = new Sym(o.lights), a = G.iTail; tailHousing(G, o);
-      G.strip(S, a + 1.75, a + 3.6, (t) => 2.55, (t) => 3.3 - 0.12 * t, 0.016, [1, 0.1, 0.06], M.LIGHT);
-      G.strip(S, a + 1.3, a + 1.7, () => 2.55, () => 3.33, 0.016, [1, 0.45, 0.05], M.LIGHT);
-      G.strip(S, a + 2.2, a + 3.2, () => 2.72, () => 2.92, 0.021, [1, 0.42, 0.3], M.LIGHT);
+      const S = new Sym(o.lights), a = G.iTail, q = (x0: number, x1: number, y0: number, y1: number, h: number, c: RGB) => G.strip(S, a + x0, a + x1, () => y0, () => y1, h, c, M.LIGHT); tailHousing(G, o);
+      q(1.72, 3.62, 2.5, 3.3, 0.014, MICA); q(1.3, 1.64, 2.5, 3.32, 0.014, [0.62, 0.24, 0.03]);
+      q(1.8, 3.54, 3.1, 3.22, 0.019, ROJA); q(1.8, 2.96, 2.58, 2.7, 0.019, ROJA); q(1.8, 1.92, 2.7, 3.1, 0.019, ROJA); q(3.12, 3.5, 2.58, 2.78, 0.019, [0.6, 0.6, 0.63]); for (const x of [2.06, 2.36, 2.66]) q(x, x + 0.2, 2.82, 2.98, 0.018, [0.5, 0.03, 0.03]);
     },
     barra: (G, o) => {
       const S = new Sym(o.lights), a = G.iTail; tailHousing(G, o); G.strip(new Sym(o.solid), a + 3.5, G.last, () => 2.2, () => 3.35, 0.008, BLK, M.TRIM);
-      G.strip(S, a + 1.3, G.last, () => 2.75, () => 3.1, 0.018, [1, 0.12, 0.08], M.LIGHT);
-      G.strip(S, a + 1.3, a + 3.1, () => 2.35, () => 2.6, 0.018, [0.8, 0.06, 0.05], M.LIGHT);
+      G.strip(S, a + 1.3, G.last, () => 2.84, () => 3.14, 0.014, MICA, M.LIGHT); G.strip(S, a + 1.3, G.last, () => 2.94, () => 3.05, 0.02, ROJA, M.LIGHT);
+      for (let k = 0; k < 4; k++) G.strip(S, a + 1.35 + k * 0.46, a + 1.69 + k * 0.46, () => 2.46, () => 2.7, 0.018, k === 3 ? [0.72, 0.72, 0.74] : k ? [0.5, 0.03, 0.03] : [0.62, 0.24, 0.03], M.LIGHT);
     },
     doble: (G, o) => {
-      const S = new Sym(o.lights), a = G.iTail; tailHousing(G, o);
-      G.strip(S, a + 1.45, a + 2.35, () => 2.55, () => 3.28, 0.016, [1, 0.1, 0.06], M.LIGHT); G.strip(S, a + 2.55, a + 3.5, () => 2.55, () => 3.2, 0.016, [1, 0.1, 0.06], M.LIGHT);
-      G.strip(S, a + 1.7, a + 2.1, () => 2.75, () => 3.02, 0.02, [1, 0.5, 0.35], M.LIGHT); G.strip(S, a + 2.8, a + 3.25, () => 2.75, () => 2.98, 0.02, [1, 0.5, 0.35], M.LIGHT);
+      const S = new Sym(o.lights), a = G.iTail, q = (x0: number, x1: number, y0: number, y1: number, h: number, c: RGB) => G.strip(S, a + x0, a + x1, () => y0, () => y1, h, c, M.LIGHT); tailHousing(G, o);
+      for (const [x0, x1] of [[1.45, 2.38], [2.56, 3.5]]) { q(x0, x1, 2.5, 3.26, 0.014, MICA); q(x0 + 0.07, x1 - 0.07, 3.08, 3.19, 0.019, ROJA); q(x0 + 0.07, x1 - 0.07, 2.57, 2.68, 0.019, ROJA); q(x0 + 0.07, x0 + 0.18, 2.68, 3.08, 0.019, ROJA); q(x1 - 0.18, x1 - 0.07, 2.68, 3.08, 0.019, ROJA); q(x0 + 0.33, x1 - 0.33, 2.8, 2.97, 0.019, [0.55, 0.04, 0.03]); }
     },
   },
 };
@@ -361,6 +362,8 @@ export const SHAPES: Record<string, Record<string, Build>> = {
 function housing(G: BodyGrid, o: Out) {
   G.strip(new Sym(o.solid), 1.95, 4.9, (t) => 2.25 + 0.35 * t, (t) => 3.72 + 0.14 * t, 0.01, [0.07, 0.07, 0.085], M.TRIM);
 }
+const LENTE: RGB = [0.13, 0.14, 0.17];
+const MICA: RGB = [0.2, 0.012, 0.014], ROJA: RGB = [1, 0.16, 0.1];
 function tailHousing(G: BodyGrid, o: Out) {
   G.strip(new Sym(o.solid), G.iTail + 1.15, G.iTail + 3.75, (t) => 2.38, (t) => 3.46 - 0.12 * t, 0.008, [0.12, 0.02, 0.02], M.TRIM);
 }
@@ -397,45 +400,4 @@ function wing(b: MeshBuilder, y: number, z: number, hw: number, ch: number, th: 
 }
 
 // ------------------------------------------------------------------ ruedas (eje X, cara exterior +X)
-/** diam en pulgadas: la llanta mide siempre lo mismo por fuera; un rin más grande deja menos hule. */
-export function buildWheel(rim: string, tire: string, diam = 17): MeshBuilder {
-  const b = new MeshBuilder(); b.jitter = 0.04;
-  const R = WHEEL_R, r = Math.min(R - 0.026, (tire === 'perfilBajo' ? 0.262 : tire === 'grueso' ? 0.225 : 0.245) + (diam - 17) * 0.0135), w = 0.125, n = 18;
-  const C = (k: number, rad: number, x: number): V3 => [x, Math.sin((k / n) * 6.2832) * rad, Math.cos((k / n) * 6.2832) * rad];
-  const TR: RGB = [0.075, 0.072, 0.085], TS: RGB = tire === 'letras' ? [0.09, 0.09, 0.1] : [0.095, 0.09, 0.105], X = 0.106;
-  for (let k = 0; k < n; k++) {
-    const q = (ra: number, xa: number, rb: number, xb: number, c: RGB, m: number) => b.quad(C(k, ra, xa), C(k + 1, ra, xa), C(k + 1, rb, xb), C(k, rb, xb), c, m);
-    q(R, w * 0.8, R, -w * 0.8, k % 2 ? TR : [0.1, 0.1, 0.11], M.TRIM); // banda
-    b.quad(C(k + 1, R, w * 0.8), C(k, R, w * 0.8), C(k, r, X), C(k + 1, r, X), tire === 'letras' && k % 6 < 2 ? [0.82, 0.82, 0.8] : TS, M.TRIM);
-    b.quad(C(k, R, -w * 0.8), C(k + 1, R, -w * 0.8), C(k + 1, r, -X), C(k, r, -X), TS, M.TRIM);
-    b.quad(C(k + 1, r, X), C(k, r, X), C(k, r - 0.02, X + 0.006), C(k + 1, r - 0.02, X + 0.006), W, M.RIM); // labio
-    b.quad(C(k, r - 0.02, X + 0.006), C(k, r - 0.032, -0.06), C(k + 1, r - 0.032, -0.06), C(k + 1, r - 0.02, X + 0.006), [0.75, 0.75, 0.75], M.RIM); // barril
-    b.tri(C(k + 1, r - 0.03, -0.05), C(k, r - 0.03, -0.05), [-0.05, 0, 0], [0.06, 0.06, 0.07], M.TRIM);
-    b.tri(C(k + 1, 0.15, -0.03), C(k, 0.15, -0.03), [-0.03, 0, 0], [0.3, 0.3, 0.33], M.METAL); // disco de freno
-  }
-  const spoke = (t: number, w0: number, w1: number, r0: number, r1: number, x0: number, x1: number) => {
-    const d: V3 = [0, Math.sin(t), Math.cos(t)], s: V3 = [0, Math.cos(t), -Math.sin(t)];
-    const P = (rad: number, side: number, x: number): V3 => [x, d[1] * rad + s[1] * side, d[2] * rad + s[2] * side];
-    const a = P(r0, -w0, x0), c = P(r0, w0, x0), e = P(r1, w1, x1), f = P(r1, -w1, x1), D = 0.035;
-    b.quad(c, a, f, e, W, M.RIM);
-    b.quad(a, P(r0, -w0, x0 - D), P(r1, -w1, x1 - D), f, [0.6, 0.6, 0.6], M.RIM); b.quad(P(r0, w0, x0 - D), c, e, P(r1, w1, x1 - D), [0.6, 0.6, 0.6], M.RIM);
-  };
-  const hub = X - 0.03, out = X - 0.004, re = r - 0.02;
-  if (rim === 'seis') for (let k = 0; k < 6; k++) spoke((k / 6) * 6.2832, 0.034, 0.026, 0.03, re, hub, out);
-  if (rim === 'cinco') for (let k = 0; k < 5; k++) { const t = (k / 5) * 6.2832; spoke(t - 0.1, 0.014, 0.018, 0.03, re, hub, out); spoke(t + 0.1, 0.014, 0.018, 0.03, re, hub, out); }
-  if (rim === 'malla') for (let k = 0; k < 10; k++) { const t = (k / 10) * 6.2832; spoke(t, 0.012, 0.012, 0.04, re, hub, out); }
-  if (rim === 'turbo') for (let k = 0; k < 12; k++) {
-    const t = (k / 12) * 6.2832, t2 = ((k + 0.72) / 12) * 6.2832, p = (a: number, q: number, x: number): V3 => [x, Math.sin(a) * q, Math.cos(a) * q];
-    b.quad(p(t2, 0.05, hub + 0.02), p(t, 0.05, hub + 0.02), p(t + 0.12, re, out + 0.004), p(t2 + 0.12, re, out + 0.004), W, M.RIM);
-  }
-  if (rim === 'siete') for (let k = 0; k < 7; k++) spoke((k / 7) * 6.2832, 0.02, 0.013, 0.03, re, hub, out);
-  if (rim === 'estrella') for (let k = 0; k < 5; k++) { const t = (k / 5) * 6.2832; spoke(t, 0.022, 0.02, 0.03, re * 0.56, hub, hub + 0.012); spoke(t - 0.16, 0.013, 0.013, re * 0.5, re, hub + 0.01, out); spoke(t + 0.16, 0.013, 0.013, re * 0.5, re, hub + 0.01, out); }
-  if (rim === 'hondo') { for (let k = 0; k < 5; k++) spoke((k / 5) * 6.2832, 0.036, 0.03, 0.03, re * 0.74, hub - 0.03, hub - 0.022); for (let k = 0; k < n; k++) b.quad(C(k + 1, re * 0.76, hub - 0.02), C(k, re * 0.76, hub - 0.02), C(k, re * 0.68, hub - 0.026), C(k + 1, re * 0.68, hub - 0.026), W, M.RIM); }
-  if (rim === 'rally') for (let k = 0; k < 9; k++) { const t = (k / 9) * 6.2832; spoke(t, 0.024, 0.058, 0.03, re, hub, out - 0.006); }
-  for (let k = 0; k < 6; k++) { // centro
-    const p = (a: number, q: number, x: number): V3 => [x, Math.sin(a) * q, Math.cos(a) * q], a = (k / 6) * 6.2832, c = ((k + 1) / 6) * 6.2832;
-    b.quad(p(c, 0.05, hub), p(a, 0.05, hub), p(a, 0.036, hub + 0.022), p(c, 0.036, hub + 0.022), W, M.RIM); b.tri(p(c, 0.036, hub + 0.022), p(a, 0.036, hub + 0.022), [hub + 0.022, 0, 0], [0.5, 0.5, 0.5], M.RIM);
-  }
-  return b;
-}
 export { Sym, BLK, DRK };

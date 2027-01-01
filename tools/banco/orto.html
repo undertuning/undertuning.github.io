@@ -1,0 +1,8 @@
+<!doctype html><meta charset=utf-8><base href="/"><body style="margin:0"><canvas id=c></canvas><script type=module>
+// Vistas ortogonales con cuadrícula de 0.05 (largo = 1) para medir un GLB crudo: ?f=/_t/x.glb
+import * as T from 'three'; import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'; import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+const q=new URLSearchParams(location.search),L=new GLTFLoader();L.setMeshoptDecoder(MeshoptDecoder);const g=await L.loadAsync(q.get('f'));const r=new T.WebGLRenderer({canvas:c,antialias:true,preserveDrawingBuffer:true});r.setSize(1800,600);r.autoClear=false;r.setScissorTest(true);
+const s=new T.Scene();s.background=new T.Color(0x667788);s.add(new T.HemisphereLight(0xffffff,0xccccdd,3));g.scene.updateMatrixWorld(true);s.add(g.scene);
+const P=[];for(let i=-10;i<=10;i++){for(const m of [[[-2,i*.05],[2,i*.05]],[[i*.05,-1],[i*.05,2]]])P.push(m)}
+[[1,0,0],[-1,0,0],[0,0,1]].forEach((v,i)=>{const h=.32,k=new T.OrthographicCamera(-h*(i==2?1.7:1),h*(i==2?1.7:1),h*(i==2?1.7:1),-h*(i==2?1.7:1),.01,9);k.position.set(v[0]*3,i==2?.28:.28,v[2]*3);k.lookAt(0,.28,0);k.updateMatrixWorld();const G=new T.Group();for(const [a,b] of P){const f=i==2?(p)=>[p[0],p[1],1]:(p)=>[v[0]*1,p[1],p[0]];G.add(new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(...f(a)),new T.Vector3(...f(b))]),new T.LineBasicMaterial({color:Math.abs(a[0]===b[0]?a[0]:a[1])<1e-6||Math.abs(Math.abs(a[0]===b[0]?a[0]:a[1])-.2)<1e-6?0xff3030:0x202020,transparent:true,opacity:.55})))}s.add(G);r.setViewport(i*600,0,600,600);r.setScissor(i*600,0,600,600);r.clear();r.render(s,k);s.remove(G)});window.ready=true;
+</script>

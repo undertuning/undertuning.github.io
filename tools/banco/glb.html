@@ -1,0 +1,7 @@
+<!doctype html><meta charset=utf-8><base href="/"><body style="margin:0"><canvas id=c></canvas><script type=module>
+// Visor de un GLB crudo: ?f=/_t/x.glb ; cuatro vistas
+import * as T from 'three'; import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'; import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+const q=new URLSearchParams(location.search),L=new GLTFLoader();L.setMeshoptDecoder(MeshoptDecoder);const g=await L.loadAsync(q.get('f'));const r=new T.WebGLRenderer({canvas:c,antialias:true,preserveDrawingBuffer:true});r.setSize(1600,400);r.autoClear=false;r.setScissorTest(true);
+const s=new T.Scene();s.background=new T.Color(0x667788);s.add(new T.HemisphereLight(0xffffff,0x9999aa,2.6));const d=new T.DirectionalLight(0xffffff,2);d.position.set(2,4,3);s.add(d);const b=new T.Box3().setFromObject(g.scene),m=b.getCenter(new T.Vector3()),z=b.getSize(new T.Vector3()).length();g.scene.position.sub(m);if(q.get('plano'))g.scene.traverse(o=>{if(o.material)o.material.flatShading=true});s.add(g.scene);
+[[1,.35,.5],[-1,.35,.5],[.3,.3,1],[-.3,.3,-1]].forEach((v,i)=>{const k=new T.PerspectiveCamera(30,1,.01,50);k.position.set(...v).normalize().multiplyScalar(z*1.75);k.lookAt(0,0,0);r.setViewport(i*400,0,400,400);r.setScissor(i*400,0,400,400);r.clear();r.render(s,k)});window.ready=true;
+</script>
