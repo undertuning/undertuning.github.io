@@ -6,7 +6,7 @@ function cono(): BufferGeometry {
   for (let k = 0; k < m; k++) for (let j = 0; j < n; j++) { const a = k * (n + 1) + j, b = a + n + 1; i.push(a, b, a + 1, b, b + 1, a + 1); } const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setIndex(i); return g;
 }
 const N = 32, NEGRO = new Color(0);
-export interface Boca { x: number; y: number; z: number; r: number }
+export interface Boca { x: number; y: number; z: number; r: number; /** Hacia dónde apunta, en radianes: 0 atrás, positivo hacia +x. */ giro?: number }
 
 /**
  * Fuego del escape, pegado al coche. Cada boca lleva dos capas (envoltura y núcleo) que se desvanecen hacia la
@@ -30,10 +30,10 @@ export class FuegoEscape {
   }
   empieza(dt: number) { this.n = 0; this.t += dt; (this.malla.material as ShaderMaterial).uniforms.uT.value = this.t; }
   /** marco = matriz de la carrocería; k = fuerza 0..1 de la llama; turbo 0..1. */
-  pon(marco: Matrix4, bocas: Boca[], k: number, turbo: number, color: Color, vel: number) {
+  pon(marco: Matrix4, bocas: Boca[], k: number, turbo: number, color: Color, vel: number, grande = 0) {
     if (k <= 0.02) return; bocas.forEach((b, i) => {
-      const L = (0.34 + 0.62 * k) * (1 + turbo * 1.15) * (0.88 + 0.24 * Math.random()) + Math.min(0.25, vel * 0.004), R = b.r * (2.9 + k * 1.5 + turbo * 1.3);
-      const capa = (l: number, r: number, c: Color, br: number, nucleo: number) => { if (this.n >= N) return; this.o.position.set(b.x, b.y, b.z); this.o.rotation.set(0, 0, this.t * 7 + i); this.o.scale.set(r, r, l); this.o.updateMatrix(); this.malla.setMatrixAt(this.n, this.m.multiplyMatrices(marco, this.o.matrix)); this.malla.setColorAt(this.n, c); this.d.set([i * 0.37 + this.n, br, turbo * nucleo, nucleo], this.n * 4); this.n++; };
+      const L = (0.34 + 0.62 * k) * (1 + turbo * 1.15 + grande * 0.95) * (0.88 + 0.24 * Math.random()) + Math.min(0.25, vel * 0.004), R = b.r * (2.9 + k * 1.5 + turbo * 1.3 + grande * 1.5);
+      const capa = (l: number, r: number, c: Color, br: number, nucleo: number) => { if (this.n >= N) return; this.o.position.set(b.x, b.y, b.z); this.o.rotation.set(0, -(b.giro ?? 0), this.t * 7 + i, 'YXZ'); this.o.scale.set(r, r, l); this.o.updateMatrix(); this.malla.setMatrixAt(this.n, this.m.multiplyMatrices(marco, this.o.matrix)); this.malla.setColorAt(this.n, c); this.d.set([i * 0.37 + this.n, br, turbo * nucleo, nucleo], this.n * 4); this.n++; };
       capa(L, R, this.col.copy(color).multiplyScalar(1.25), 0.95 * k + 0.2, 0); capa(L * 0.6, R * 0.42, turbo > 0.3 ? this.col.setRGB(0.25, 0.55, 1.5) : this.col.copy(color).lerp(new Color(1, 0.8, 0.45), 0.5), 0.95, 1);
     });
   }

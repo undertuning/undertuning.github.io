@@ -48,6 +48,7 @@
     { "id": "rin_siete", "nombre": "Siete Finos", "slot": "rines", "categoria": "Rines", "forma": "siete", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
     { "id": "rin_rally", "nombre": "Rally Macizo", "slot": "rines", "categoria": "Rines", "forma": "rally", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
 
+    {"id": "rincolor_fabrica", "nombre": "Original", "slot": "colorRines", "categoria": "Rines", "color": "#c9ccd6", "fabrica": true, "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
     { "id": "rincolor_plata", "nombre": "Plata", "slot": "colorRines", "categoria": "Rines", "color": "#c9ccd6", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
     { "id": "rincolor_negro", "nombre": "Negro", "slot": "colorRines", "categoria": "Rines", "color": "#1d1d22", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
     { "id": "rincolor_blanco", "nombre": "Blanco", "slot": "colorRines", "categoria": "Rines", "color": "#f2f2f2", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
@@ -125,6 +126,29 @@
 
     { "id": "placa_blanca", "nombre": "Placa Blanca", "slot": "matricula", "categoria": "Matrícula", "color": "#e9e6da", "color2": "#23233a", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
     { "id": "placa_negra", "nombre": "Placa Negra", "slot": "matricula", "categoria": "Matrícula", "color": "#16161c", "color2": "#ffb640", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
-    { "id": "placa_neon", "nombre": "Placa Atardecer", "slot": "matricula", "categoria": "Matrícula", "color": "#5a1f66", "color2": "#ffc27a", "precioMXN": 0, "rareza": "raro", "origen": "racha", "dias": 2 }
+    { "id": "placa_neon", "nombre": "Placa Atardecer", "slot": "matricula", "categoria": "Matrícula", "color": "#5a1f66", "color2": "#ffc27a", "precioMXN": 0, "rareza": "raro", "origen": "racha", "dias": 2 },
+    {"id": "freno_ventilado", "nombre": "Ventilado", "slot": "frenos", "categoria": "Frenos", "forma": "ventilado", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
+    {"id": "freno_perforado", "nombre": "Hiperventilado", "slot": "frenos", "categoria": "Frenos", "forma": "perforado", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
+    {"id": "freno_ceramico", "nombre": "Carbocerámico", "slot": "frenos", "categoria": "Frenos", "forma": "ceramico", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
+    {"id": "caliper_rojo", "nombre": "Rojo", "slot": "caliper", "categoria": "Frenos", "color": "#d81f26", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
+    {"id": "caliper_amarillo", "nombre": "Amarillo", "slot": "caliper", "categoria": "Frenos", "color": "#f5c211", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
+    {"id": "caliper_azul", "nombre": "Azul", "slot": "caliper", "categoria": "Frenos", "color": "#1f5fe0", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
+    {"id": "caliper_verde", "nombre": "Verde", "slot": "caliper", "categoria": "Frenos", "color": "#2fbf4a", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
+    {"id": "caliper_naranja", "nombre": "Naranja", "slot": "caliper", "categoria": "Frenos", "color": "#f26a1b", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
+    {"id": "caliper_morado", "nombre": "Morado", "slot": "caliper", "categoria": "Frenos", "color": "#7a35d6", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
+    {"id": "caliper_rosa", "nombre": "Rosa", "slot": "caliper", "categoria": "Frenos", "color": "#f0509a", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
+    {"id": "caliper_blanco", "nombre": "Blanco", "slot": "caliper", "categoria": "Frenos", "color": "#eef0f4", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
+    {"id": "caliper_plata", "nombre": "Plata", "slot": "caliper", "categoria": "Frenos", "color": "#a9adb8", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
+    {"id": "caliper_negro", "nombre": "Negro", "slot": "caliper", "categoria": "Frenos", "color": "#1b1b20", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
+    {"id": "cara_nada", "nombre": "Sin franja", "slot": "cara", "categoria": "Llantas", "color": "#000000", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
+    {"id": "cara_blanca", "nombre": "Blanca", "slot": "cara", "categoria": "Llantas", "color": "#f4f2ec", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
+    {"id": "cara_roja", "nombre": "Roja", "slot": "cara", "categoria": "Llantas", "color": "#e0222c", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
+    {"id": "cara_azul", "nombre": "Azul", "slot": "cara", "categoria": "Llantas", "color": "#2268ea", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
+    {"id": "cara_amarilla", "nombre": "Amarilla", "slot": "cara", "categoria": "Llantas", "color": "#f7ca18", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
+    {"id": "cara_verde", "nombre": "Verde", "slot": "cara", "categoria": "Llantas", "color": "#35c755", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
+    {"id": "cara_naranja", "nombre": "Naranja", "slot": "cara", "categoria": "Llantas", "color": "#f5701f", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
+    {"id": "cara_rosa", "nombre": "Rosa", "slot": "cara", "categoria": "Llantas", "color": "#f2569f", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
+    {"id": "cara_morada", "nombre": "Morada", "slot": "cara", "categoria": "Llantas", "color": "#8b3fe6", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
+    {"id": "cara_cian", "nombre": "Cian", "slot": "cara", "categoria": "Llantas", "color": "#22d0e8", "precioMXN": 0, "rareza": "comun", "origen": "gratis"}
   ]
 }

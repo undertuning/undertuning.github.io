@@ -18,7 +18,7 @@ export type Aviso = { t: 'cuenta'; n: number } | { t: 'cp'; i: number; total: nu
 export const PASO = 1 / 90;
 /** Sesión de carrera pura: paso fijo, sin dibujar. La usan el juego y las pruebas. */
 export class Carrera {
-  corredores: Corredor[] = []; yo: Corredor; trafico: Trafico; t = -3.6; estado: 'cuenta' | 'corriendo' | 'fin' = 'cuenta'; avisos: Aviso[] = []; grab = new Grabadora();
+  private tRep = 0; corredores: Corredor[] = []; yo: Corredor; trafico: Trafico; t = -3.6; estado: 'cuenta' | 'corriendo' | 'fin' = 'cuenta'; avisos: Aviso[] = []; grab = new Grabadora();
   estilo = 0; combo = 0; private tCombo = 0; rebases = 0; private cerca = new Map<number, number>(); rebufoOn = false; tPits = 0; private acc = 0; private nCuenta = 4; private atajoAct = ''; contrario = 0; golpes = 0; atajos = new Set<string>();
   constructor(public cfg: Config) {
     const tr = cfg.track; if (tr instanceof CityTrack) tr.reinicia();
@@ -42,7 +42,7 @@ export class Carrera {
       if (this.t >= 0) { this.estado = 'corriendo'; this.t = 0; }
     }
     const corre = this.estado !== 'cuenta', quieto = INPUT0(), sims = this.sims;
-    this.trafico.step(dt, !corre);
+    this.trafico.step(dt, !corre); if ((this.tRep += dt) > 0.5) { this.tRep = 0; this.trafico.restaura(this.corredores.filter((c) => c === this.yo || (c.fin === null && !c.fuera)).map((c) => c.sim)); }
     for (const c of this.corredores) {
       let i = c.bot ? c.bot.step(dt, c.avance, this.trafico, sims, c.avance - this.yo.avance) : inp;
       if (!corre) { i = { ...quieto, freno: 0, mano: true }; if (c.bot) c.bot.atorado = 0; } else if (c.fin !== null) i = { steer: i.steer, gas: 0, freno: c.sim.vel > 4 ? 0.75 : 0, mano: false };

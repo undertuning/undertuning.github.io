@@ -21,7 +21,7 @@ export const INPUT0 = (): CarInput => ({ steer: 0, gas: 0, freno: 0, mano: false
 export type Evento =
   | { t: 'golpe'; f: number; zona: Zona | null; x: number; y: number; z: number; nx: number; nz: number; contra: 'muro' | 'coche' | 'trafico' | 'objeto' }
   | { t: 'roce'; x: number; y: number; z: number; f: number }
-  | { t: 'ponchadura'; rueda: number } | { t: 'aterriza'; f: number } | { t: 'salto' } | { t: 'vuelco' } | { t: 'vidrio'; x: number; y: number; z: number } | { t: 'fuego' } | { t: 'muere' } | { t: 'cambio'; sube: boolean } | { t: 'turbo' } | { t: 'basura'; id: number; x: number; y: number; z: number };
+  | { t: 'ponchadura'; rueda: number } | { t: 'aterriza'; f: number } | { t: 'salto' } | { t: 'vuelco' } | { t: 'vidrio'; x: number; y: number; z: number } | { t: 'fuego' } | { t: 'muere' } | { t: 'cambio'; sube: boolean } | { t: 'turbo' } | /** Soltó el gas, o lo volvió a pisar a propósito. f = 0..1 según las revoluciones. */ { t: 'suelta' | 'pisa'; f: number } | { t: 'basura'; id: number; x: number; y: number; z: number };
 
 /** Inercia de giro por unidad de masa de una caja de 4.24 por 1.84 m, en m². */
 const INERCIA = 1.78;
@@ -39,7 +39,7 @@ export class CarSim {
   llantas = [1, 1, 1, 1]; ponchadas = [false, false, false, false];
   dano = new Damage(); ev: Evento[] = [];
   /** Índice de búsqueda sobre el camino (acelera la proyección). */
-  hint = 0; lado = 1; /** Carga del turbo (0..1) y segundos que le quedan encendido. */ carga = 0.35; tTurbo = 0; enAire = 0; tVuelco = 0; accel = 0;
+  hint = 0; lado = 1; /** Segundos seguidos con el gas pisado (+) o suelto (-); `conFreno` = lo soltó para frenar. */ private tGas = 0; private conFreno = false; private tTrueno = 0; /** Carga del turbo (0..1) y segundos que le quedan encendido. */ carga = 0.35; tTurbo = 0; enAire = 0; tVuelco = 0; accel = 0;
   /** Altura del piso bajo cada llanta y su promedio; duración del último vuelo. */
   hs = [0, 0, 0, 0]; piso = 0; vuelo = 0; private nuevo = true;
 
@@ -73,6 +73,9 @@ export class CarSim {
     const np = this.nPonchadas, agarreP = 1 - 0.13 * np, vmax = CAR.VMAX * E.vmax * (this.tTurbo > 0 ? TURBO.PUNTA : 1) * (1 + 0.05 * this.rebufo) * (1 - 0.09 * np);
     this.steer = damp(this.steer, clamp(inp.steer, -1, 1), Math.abs(inp.steer) > 0.05 ? 7 - Math.min(1, Math.abs(vf) / 60) : 10, dt);
     this.frenando = inp.freno > 0.1 && vf > 0.5;
+    // soltar y volver a pisar truena el escape. La primera pisada y las que siguen a un frenado salen normales
+    this.tTrueno -= dt; if (inp.gas > 0.5) { if (this.tGas < 0) { if (this.tGas < -0.05 && this.tGas > -2.5 && !this.conFreno && this.rpm > 0.24 && vf > 3 && this.tTrueno <= 0 && !D.muerto) { this.tTrueno = 0.16; this.ev.push({ t: 'pisa', f: Math.min(1, 0.45 + this.rpm * 0.6) }); } this.tGas = 0; } this.tGas += dt; }
+    else { if (this.tGas > 0) { this.conFreno = false; if (this.tGas > 0.12 && !inp.freno && this.rpm > 0.4 && vf > 3 && !D.muerto) this.ev.push({ t: 'suelta', f: this.rpm }); this.tGas = 0; } if (this.tGas <= 0) this.tGas -= dt; if (inp.freno) this.conFreno = true; }
     // el turbo se llena solo; derrapar, volar e ir en rebufo lo llenan antes
     if (this.tTurbo > 0) this.tTurbo = inp.freno > 0.5 || D.muerto ? 0 : Math.max(0, this.tTurbo - dt); else this.carga = Math.min(1, this.carga + dt * (1 / TURBO.LLENA + (this.derrape ? 0.16 * this.slip : 0) + (this.suelo ? 0 : 0.16) + this.rebufo * 0.05));
     if (inp.turbo && this.carga >= 1 && this.tTurbo <= 0 && this.suelo && !this.volcado && !D.muerto && vf > 3) { this.carga = 0; this.tTurbo = TURBO.DURA; this.ev.push({ t: 'turbo' }); }

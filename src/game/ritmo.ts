@@ -7,11 +7,11 @@ const HZ = [60, 75, 90, 120, 144, 165];
  * exacto de la pantalla (30 en una de 60 Hz) para que cada cuadro dure lo mismo.
  */
 export class Ritmo {
-  hz = 60; private extra = 0; fps = 60; tirones = 0; private prev = 0; private ult = 0; private crudo: number[] = []; private ft: number[] = []; private paso = false; private fpsAntes = 0; private inutil = false; private deuda = 0; private calma = 0;
+  hz = 60; private extra = 0; fps = 60; tirones = 0; private prev = 0; private ult = 0; private crudo: number[] = []; private ft: number[] = []; private paso = false; private fpsAntes = 0; private inutil = false; private deuda = 0; private calma = 0; /** Niveles que ya se probaron y no alcanzaron, por ritmo: `nivel/divisor`. */ private topes = new Set<string>(); private bien = 0; private sube = false;
   constructor(public nivel: Nivel, private auto: boolean, private alCambiar: (n: Nivel) => void) {}
   get div() { return this.base() + this.extra; }
   get meta() { return this.hz / this.div; }
-  configura(nivel: Nivel, auto: boolean) { this.auto = auto; this.nivel = nivel; this.reinicia(); this.inutil = false; this.extra = 0; this.alCambiar(nivel); }
+  configura(nivel: Nivel, auto: boolean) { this.auto = auto; this.nivel = nivel; this.reinicia(); this.inutil = false; this.extra = 0; this.topes.clear(); this.bien = 0; this.sube = false; this.alCambiar(nivel); }
   private base() { return this.hz >= 110 ? Math.round(this.hz / 60) : 1; }
   /** Olvida las muestras (cambio de pantalla o carga): esos cuadros no representan nada. */
   reinicia() { this.ft = []; this.paso = false; this.ult = 0; this.calma = 45; }
@@ -29,7 +29,9 @@ export class Ritmo {
     if (this.calma > 0) { this.calma--; return; } this.ft.push(real); if (this.ft.length < 100) return; this.fps = 1000 / (this.ft.reduce((a, b) => a + b, 0) / 100); this.tirones = this.ft.filter((v) => v > ideal * 1.6).length; this.ft = []; if (!this.auto) return;
     const lento = this.fps < this.meta * 0.9; // menos del 90 % del objetivo se nota
     if (this.paso) { this.paso = false; if (lento && this.fps < this.fpsAntes * 1.08) { this.nivel = (this.nivel + 1) as Nivel; this.inutil = true; this.alCambiar(this.nivel); this.frena(); return; } } // bajar no sirvió: devuelve la calidad y fija el ritmo
-    if (!lento) return; this.fpsAntes = this.fps;
+    if (this.sube) { this.sube = false; if (lento) { this.topes.add(`${this.nivel}/${this.div}`); this.nivel = (this.nivel - 1) as Nivel; this.calma = 30; this.alCambiar(this.nivel); return; } }
+    // con 900 cuadros parejos puede sobrar equipo (o el teléfono limita la pantalla a 30): prueba una vez el nivel de arriba
+    if (!lento) { if (!this.tirones && this.nivel < 2 && ++this.bien >= 9 && !this.topes.has(`${this.nivel + 1}/${this.div}`)) { this.bien = 0; this.sube = true; this.nivel = (this.nivel + 1) as Nivel; this.calma = 30; this.alCambiar(this.nivel); } return; } this.bien = 0; this.topes.add(`${this.nivel}/${this.div}`); this.fpsAntes = this.fps;
     const piso = this.hz > 62 && this.hz < 110 && !this.extra ? 1 : 0; // en 75 y 90 Hz es mejor ir a la mitad que apagar todo
     if (this.nivel > piso && !this.inutil) { this.nivel = (this.nivel - 1) as Nivel; this.paso = true; this.calma = 30; this.alCambiar(this.nivel); } else this.frena();
   }

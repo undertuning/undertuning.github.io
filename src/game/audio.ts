@@ -26,6 +26,8 @@ export class Audio {
   callaPrueba() { this.nPrueba++; if (this.c) this.motor(0.14, 0, 0, 0, false); } private nPrueba = 0;
   /** Petardeo del escape. */
   petardeo(k = 1) { this.golpeR(0.8 * k, 0.55, 0.07, 900); this.golpeR(0.6 * k, 0.32, 0.05, 2600, 'bandpass'); this.tono(120, 0.07, 0.22 * k, 'triangle', 0, 55); }
+  /** Explosión de escape al volver a pisar: un golpe seco y dos o tres tronidos disparejos detrás. */
+  trueno(k = 1) { this.petardeo(1.25 * k); this.golpeR(k, 0.5, 0.16, 320); this.tono(75, 0.14, 0.34 * k, 'triangle', 0, 38); let t = 45; for (let i = 0; i < 2 + Math.round(Math.random()); i++) { t += 30 + Math.random() * 45; const f = k * (0.75 - i * 0.2); setTimeout(() => this.petardeo(f), t); } }
   /** Arranque del turbo: soplido que sube y golpe grave. */
   turbo() { this.golpeR(1, 0.5, 0.5, 1800, 'bandpass'); this.tono(70, 0.35, 0.4, 'triangle', 0, 130); this.tono(900, 0.5, 0.05, 'sine', 0, 2600); }
   ajusta(v: number, mudo: boolean) { this.vol = v; this.mudo = mudo; if (this.c) this.m.gain.setTargetAtTime(mudo ? 0 : v, this.c.currentTime, 0.05); }

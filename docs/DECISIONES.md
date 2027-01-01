@@ -86,3 +86,15 @@ Detrás del menú corre una carrera de bots con tu coche (`src/ui/vitrina.ts`). 
 ## Conectar un backend
 
 GitHub Pages solo sirve archivos: no hay salas, presencia ni pagos reales. `src/services/tipos.ts` define los contratos y `src/services/local.ts` los cumple con bots. Para salas reales hace falta implementar `MultiplayerProvider`, enviar `EstadoCoche` unas 10 veces por segundo y sumar a `Carrera` un corredor remoto que lea esos estados. Ese corredor remoto todavía no existe.
+
+## 0.6.0: gas, turbo, teléfono, tráfico y ruedas
+
+- **Soltar y pisar el gas.** La física avisa (`suelta`, `pisa`) pero no cambia nada del manejo: es fuego, sonido y un golpecito de cámara. No truena al salir de un frenado ni en la primera pisada. En el esquema sencillo, que acelera solo, el botón Soltar corta el gas mientras se toca.
+- **Turbo líquido** (`src/ui/oleaje.ts`): dos curvas en un canvas de 200×30. Se mece con curvas y frenazos. Con movimiento reducido no se anima.
+- **Entrada en teléfono** (`src/ui/entrada.ts`): pide pantalla completa y horizontal. Donde el navegador no deja (iPhone y casi todos los navegadores dentro de otra app), el juego corre en un marco interno ya acostado, así adentro todo mide y se toca en horizontal. Dentro de Instagram y similares ofrece salir al navegador del teléfono.
+- **Sin zoom** (`src/ui/sinZoom.ts`): Safari ignora `user-scalable=no`. Se cancelan doble toque, pellizco y gestos; si se cuela un zoom, la página vuelve sola a su tamaño.
+- **Calidad que también sube.** `Ritmo` prueba una vez el nivel de arriba cuando el juego va parejo. Antes, un iPhone en ahorro de batería (pantalla limitada a 30) se quedaba en gráficos ligeros.
+- **Escapes medidos.** Cada coche importado echa fuego por sus propios tubos (`ESCAPES` en `modelos.ts`), medidos en `tools/banco/traseras.html`.
+- **Rines de fábrica editables.** La rueda importada se estira por radio: el metal crece, el hule encoge y el tamaño por fuera no cambia. El color se pinta por luminosidad para conservar el sombreado. Los huecos oscuros se calan para ver el freno.
+- **Frenos y llantas.** Disco ventilado, hiperventilado o carbocerámico, diez colores de caliper y franja de color con ancho y posición. Solo apariencia: el frenado es igual con todos.
+- **Tráfico.** Cinco tipos con caja de choque propia. Cada vehículo guarda hasta tres golpes y el vértice se hunde en la tarjeta de video, sin copiar geometría. Un chocado sigue chocado mientras cualquier corredor lo pueda ver; cuando todos ya pasaron, vuelve como nuevo. Los de atrás hacen fila en vez de atravesarlo. En la ciudad no hay camiones porque las calles son angostas.

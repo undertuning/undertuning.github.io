@@ -1,0 +1,9 @@
+<!doctype html><meta charset=utf-8><base href="/"><body style="margin:0"><canvas id=c></canvas><script type=module>
+// Los cinco vehículos civiles: fila de atrás nuevos, fila de adelante chocados.
+import * as T from 'three'; import { TraficoModel } from '/src/car/trafficModel.ts';
+const r=new T.WebGLRenderer({canvas:c,antialias:true,preserveDrawingBuffer:true});r.setSize(1500,820);const s=new T.Scene();s.background=new T.Color(0x667788);s.add(new T.HemisphereLight(0xffffff,0x8888a0,2.4));const d=new T.DirectionalLight(0xfff0dd,2.6);d.position.set(4,6,5);s.add(d);
+const m=new TraficoModel(false);s.add(m.group);const C=[0xb9b3b5,0x4f78a8,0x9a4a42,0xd8d2c8,0x6d7484],v=[];const q=new URLSearchParams(location.search),a=+(q.get('a')??.6);
+for(let t=0;t<5;t++)for(let k=0;k<2;k++)v.push({tipo:t,color:C[t],x:(2-t)*4,y:0,z:k?4:-3.5,yaw:a,gol:k?[{x:.3,y:.55,z:[2,1.7,2.3,2.4,3.1][t],f:.95},{x:.85,y:.6,z:-.4,f:.7},{x:-.3,y:.6,z:-[2,1.7,2.3,2.4,3.1][t],f:.6}]:[]});
+m.update(v,0,0,900);m.ms.forEach((q,i)=>{q.l.visible=false});const g=new T.Mesh(new T.PlaneGeometry(60,60),new T.MeshLambertMaterial({color:0x55566a}));g.rotation.x=-Math.PI/2;s.add(g);
+const k=new T.PerspectiveCamera(32,1500/820,.1,90);k.position.set(0,7,21);k.lookAt(0,.6,0);r.render(s,k);window.tri=m.ms.map(q=>(q.p.geometry.attributes.position.count+q.r.geometry.attributes.position.count)/3);window.ready=true;
+</script>

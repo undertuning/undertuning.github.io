@@ -17,3 +17,6 @@ describe('ritmo de cuadros', () => {
   it('el reloj del juego sigue al reloj real aunque haya tirones', () => { for (const x of [corre(60, [5, 7, 11], 2, 40, 90), corre(60, [20, 24, 30]), corre(120, [4, 6, 11])]) expect(Math.abs(x.sim - x.real)).toBeLessThan(0.15); });
   it('la primera apuesta depende del equipo', () => { expect(nivelInicial('ANGLE (Qualcomm, Adreno (TM) 740)', 8, 8)).toBe(2); expect(nivelInicial('Mali-G52 MC2', 4, 8)).toBe(1); expect(nivelInicial('Mali-G57 MC2', 2, 8)).toBe(0); expect(nivelInicial('PowerVR Rogue GE8320', 3, 8)).toBe(0); expect(nivelInicial('Apple GPU', undefined, 6)).toBe(2); });
 });
+it('un teléfono que quedó en ligero pero corre parejo recupera calidad', () => { const x = corre(60, [6, 9, 13], 0, 60); expect(x.r.nivel).toBe(2); expect(x.fps).toBeCloseTo(60, 0); });
+it('pantalla limitada a 30 por ahorro de batería: 30 parejos con buena calidad', () => { const x = corre(30, [6, 9, 13], 0, 120); expect(x.r.nivel).toBe(2); expect(x.fps).toBeCloseTo(30, 0); });
+it('si el nivel de arriba no alcanza, regresa y no insiste', () => { const x = corre(60, [6, 12, 22], 0, 90); expect(x.r.nivel).toBe(1); expect(x.fps).toBeCloseTo(60, 0); });

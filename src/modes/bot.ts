@@ -1,6 +1,6 @@
 import { CAR, CarInput, CarSim, INPUT0 } from '../car/physics';
 import { clamp, mulberry32, Rng, wrapAngle } from '../game/rng';
-import type { Trafico } from '../track/traffic';
+import { MEDIDAS, type Trafico } from '../track/traffic';
 import type { Ruta, Track } from '../track/types';
 
 /** Piloto automático: usa la misma física y los mismos controles que el jugador. */
@@ -20,19 +20,19 @@ export class Bot {
     // carril: el más libre dentro del horizonte de tiempo
     if ((this.tD -= dt) <= 0) {
       this.tD = 0.18; const op = puente ? [3.8, 7.4, 11, 14.6] : R.atajo ? [0] : this.tr.carriles ? [2.1, 5.7, -2.1] : [-3.4, 0, 3.4]; let best = this.d, bc = 1e9;
-      const obs: { ds: number; d: number; v: number }[] = [];
-      if (!R.atajo) for (const q of trafico.v) { if (q.cam) continue; const ds = q.s - pr.s; if (ds > -4 && ds < (this.tr.carriles ? 210 : 130)) obs.push({ ds, d: q.d + (q.golpeado ? -(q.ox * Math.cos(P.en(q.s).yaw)) + q.oz * Math.sin(P.en(q.s).yaw) : 0), v: q.vact * q.dir }); }
-      for (const o of otros) { if (o === c) continue; const dx = o.x - c.x, dz = o.z - c.z; if (dx * dx + dz * dz > 3600) continue; const q = P.proyecta(o.x, o.z, pr.i + Math.round((dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw)) / P.paso)); if (q.dist < 20) obs.push({ ds: q.s - pr.s, d: q.d, v: o.vel }); }
+      const obs: { ds: number; d: number; v: number; w: number; l: number }[] = [];
+      if (!R.atajo) for (const q of trafico.v) { if (q.cam) continue; const ds = q.s - pr.s; if (ds > -4 && ds < (this.tr.carriles ? 210 : 130)) obs.push({ ds, d: q.d + (q.golpeado ? -(q.ox * Math.cos(P.en(q.s).yaw)) + q.oz * Math.sin(P.en(q.s).yaw) : 0), v: q.vact * q.dir, w: MEDIDAS[q.tipo][1] - 0.84, l: Math.max(0, MEDIDAS[q.tipo][0] - 2.05) }); }
+      for (const o of otros) { if (o === c) continue; const dx = o.x - c.x, dz = o.z - c.z; if (dx * dx + dz * dz > 3600) continue; const q = P.proyecta(o.x, o.z, pr.i + Math.round((dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw)) / P.paso)); if (q.dist < 20) obs.push({ ds: q.s - pr.s, d: q.d, v: o.vel, w: 0, l: 0 }); }
       for (const d of op) {
         let k = Math.abs(d - pr.d) * 0.22 + Math.abs(d - this.d0) * 0.1 + (this.tr.carriles && d < 0 ? 5 : 0);
-        for (const o of obs) { const ap = Math.max(1, v - o.v), t = o.ds / ap, lo = Math.min(d, pr.d) - 2.15, hi = Math.max(d, pr.d) + 2.15; if (Math.abs(o.d - d) < 2.35 && o.ds > -5 && t < 3.4) k += (3.6 - Math.max(0, t)) * 5; else if (o.d > lo && o.d < hi && t < 0.9 && o.ds > -5) k += 9; }
+        for (const o of obs) { const ap = Math.max(1, v - o.v), t = (o.ds - o.l) / ap, lo = Math.min(d, pr.d) - 2.15 - o.w, hi = Math.max(d, pr.d) + 2.15 + o.w; if (Math.abs(o.d - d) < 2.35 + o.w && o.ds > -5 && t < 3.4) k += (3.6 - Math.max(0, t)) * 5; else if (o.d > lo && o.d < hi && t < 0.9 && o.ds > -5) k += 9; }
         if (d < 0 && this.tr.carriles && (Math.abs(P.curva(pr.s + 60)) > 0.004 || obs.some((o) => o.v < 0 && o.d < 0.5 && o.ds > -6))) k += 60; // invade el otro sentido solo si se ve libre y es recta
         if (k < bc) { bc = k; best = d; }
       }
       this.d = best;
       this.libre = !obs.some((o) => o.ds > 2 && o.ds < 120 && Math.abs(o.d - pr.d) < 4.2 && o.v < v + 4);
       // frena si no hay hueco
-      this.freno = 0; for (const o of obs) if (Math.abs(o.d - pr.d) < (this.tr.carriles ? 2.3 : 1.95) && o.ds > 2) { const ap = v - o.v; if (ap > 2 && o.ds - 5 < (ap * ap) / (this.tr.carriles ? 22 : 26)) this.freno = Math.max(this.freno, 0.9); }
+      this.freno = 0; for (const o of obs) if (Math.abs(o.d - pr.d) < (this.tr.carriles ? 2.3 : 1.95) + o.w && o.ds > 2) { const ap = v - o.v; if (ap > 2 && o.ds - 5 - o.l < (ap * ap) / (this.tr.carriles ? 22 : 26)) this.freno = Math.max(this.freno, 0.9); }
     }
     const look = 6 + v * (puente ? 0.62 : 0.42), sale = this.carril === null || R !== main ? 1 : clamp((avance - 20) / 90, 0, 1), linea = sale < 1 ? this.carril! + (this.d - this.carril!) * sale : this.d, m = P.en(pr.s + look, clamp(linea, puente ? 3 : this.tr.carriles ? -6 : -9, puente ? 15.5 : this.tr.carriles ? 6.2 : 9)), ang = wrapAngle(Math.atan2(m.x - c.x, m.z - c.z) - c.yaw);
     this.inp.steer = clamp(-ang * (puente ? 3.4 : 2.7) + c.yawRate * 0.12, -1, 1);
