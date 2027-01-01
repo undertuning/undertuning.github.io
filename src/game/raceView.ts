@@ -131,6 +131,7 @@ export class RaceView {
   }
   private eventos(yo: boolean, s: Carrera['yo']['sim'], k: { vp: number; vr: number; vy: number }, i: number) {
     for (const e of s.ev) {
+      if (e.t === 'toque' && yo) { if (e.f <= 3.6) { audio.choque(3.2); this.cam.golpe(3.5); } this.vibra(e.tipo === 'cola' ? 70 : 35); }
       if (e.t === 'golpe') { this.fx.impacto(e.x, e.y, e.z, e.nx, e.nz, e.f, s.vx, s.vz, s.y, this.pinturas[i], e.contra === 'muro' || e.contra === 'objeto', this.noche); const sn = Math.sin(s.yaw), cs = Math.cos(s.yaw), q = Math.min(3.2, e.f * 0.14); k.vp -= (e.nx * sn + e.nz * cs) * q; k.vr += (e.nx * cs - e.nz * sn) * q * 0.9; k.vy += Math.min(1.6, e.f * 0.07); if (yo) { audio.choque(e.f); this.cam.golpe(e.f); this.vibra(Math.min(120, 18 + e.f * 5)); } }
       if ((e.t === 'pisa' || e.t === 'suelta') && yo) { const g = this.motor[i], p = e.t === 'pisa'; if (p) { g.cola.length = 0; g.k = 1; g.g = e.f; g.fijo = 0.14 + 0.3 * e.f; g.tem = 1; k.vp -= 0.24 * e.f; this.cam.golpe(2 + 2 * e.f); this.vibra(25); audio.trueno(e.f); } else this.agenda(i, 2 + Math.round(e.f * 4)); }
       if (e.t === 'cambio' && s.suelo && s.vel > 7 && !s.dano.muerto) { const g = this.motor[i]; if (e.sube || s.rpm > 0.5) { g.k = e.sube ? 1 : 0.7; g.fijo = Math.max(g.fijo, e.sube ? 0.06 : 0); g.tem = Math.max(g.tem, 0.7); k.vp += e.sube ? 0.16 : -0.08; } } if (e.t === 'turbo') { k.vp -= 0.5; if (yo) { audio.turbo(); this.cam.empuje = 1; this.vibra(45); } }

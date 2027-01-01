@@ -5,20 +5,20 @@ import { CityTrack } from '../track/cityTrack';
 import { Trafico, Veh } from '../track/traffic';
 import type { Track } from '../track/types';
 import type { Setup } from '../tuning/setup';
-import { Bot } from './bot';
+import { Bot, PERFIL, type Dificultad, type Jauria } from './bot';
 import { Fantasma, Grabadora, enFantasma } from './ghost';
 
 export type Modo = 'contrarreloj' | 'versus' | 'carrera4';
 export interface Rival { nombre: string; setup: Setup; habilidad: number; bot: boolean }
-export interface Config { modo: Modo; track: Track; tramo: string; semilla: number; densidad?: number; jugador: { nombre: string; setup: Setup }; rivales: Rival[]; fantasma?: Fantasma | null }
+export interface Config { modo: Modo; track: Track; tramo: string; semilla: number; densidad?: number; /** Sin esto, los bots solo corren: no buscan golpear. */ dificultad?: Dificultad; jugador: { nombre: string; setup: Setup }; rivales: Rival[]; fantasma?: Fantasma | null }
 
 export interface Corredor { nombre: string; sim: CarSim; setup: Setup; bot: Bot | null; avance: number; max: number; cp: number; parciales: number[]; fin: number | null; pos: number; tVolcado: number; fuera: boolean }
-export type Aviso = { t: 'cuenta'; n: number } | { t: 'cp'; i: number; total: number; tiempo: number; dif: number | null } | { t: 'estilo'; pts: number; combo: number; contra: boolean } | { t: 'atajo'; nombre: string } | { t: 'pits' } | { t: 'rescate' } | { t: 'vuelo'; s: number; pts: number } | { t: 'meta' } | { t: 'perdio' } | { t: 'fuego' } | { t: 'fuera'; nombre: string } | { t: 'contrario' };
+export type Aviso = { t: 'cuenta'; n: number } | { t: 'cp'; i: number; total: number; tiempo: number; dif: number | null } | { t: 'estilo'; pts: number; combo: number; contra: boolean } | { t: 'atajo'; nombre: string } | { t: 'pits' } | { t: 'rescate' } | { t: 'vuelo'; s: number; pts: number } | { t: 'meta' } | { t: 'perdio' } | { t: 'fuego' } | { t: 'fuera'; nombre: string } | { t: 'contrario' } | /** Te sacaron la cola: hacia dónde girar para salvarla. */ { t: 'cruzado'; gira: 'izq' | 'der' } | { t: 'cruzaste'; nombre: string; pts: number };
 
 export const PASO = 1 / 90;
 /** Sesión de carrera pura: paso fijo, sin dibujar. La usan el juego y las pruebas. */
 export class Carrera {
-  private tRep = 0; corredores: Corredor[] = []; yo: Corredor; trafico: Trafico; t = -3.6; estado: 'cuenta' | 'corriendo' | 'fin' = 'cuenta'; avisos: Aviso[] = []; grab = new Grabadora();
+  private jauria: Jauria = { activos: 0, gracia: 0 }; private tRep = 0; corredores: Corredor[] = []; yo: Corredor; trafico: Trafico; t = -3.6; estado: 'cuenta' | 'corriendo' | 'fin' = 'cuenta'; avisos: Aviso[] = []; grab = new Grabadora();
   estilo = 0; combo = 0; private tCombo = 0; rebases = 0; private cerca = new Map<number, number>(); rebufoOn = false; tPits = 0; private acc = 0; private nCuenta = 4; private atajoAct = ''; contrario = 0; golpes = 0; atajos = new Set<string>();
   constructor(public cfg: Config) {
     const tr = cfg.track; if (tr instanceof CityTrack) tr.reinicia();
@@ -26,7 +26,7 @@ export class Carrera {
     const nuevo = (nombre: string, setup: Setup, slot: number): Corredor => { const sim = new CarSim(especificacion(setup.piezas.carroceria)), p = tr.salida(slot); sim.coloca(p.x, p.y, p.z, p.yaw); sim.hint = tr.camino.proyecta(p.x, p.z, -1, p.y).i; return { nombre, sim, setup, bot: null, avance: -5, max: -5, cp: 0, parciales: [], fin: null, pos: 1, tVolcado: 0, fuera: false }; };
     const orden = cfg.rivales.length < 2 ? [1, 2] : [1, 0, 2, 3]; // todos en la misma línea; el jugador, en un carril del centro
     this.yo = nuevo(cfg.jugador.nombre, cfg.jugador.setup, orden[0]); this.corredores.push(this.yo);
-    cfg.rivales.forEach((r, i) => { const c = nuevo(r.nombre, r.setup, orden[i + 1]); const d0 = tr.id === 'puente' ? [3.8, 11, 14.6][i % 3] : tr.carriles ? [6, 2, 5][i % 3] : [-2.4, 1.2, 2.6][i % 3]; c.bot = new Bot(c.sim, tr, r.habilidad, cfg.semilla + i * 77 + 5, d0); c.bot.carril = tr.camino.proyecta(c.sim.x, c.sim.z, c.sim.hint).d; this.corredores.push(c); });
+    cfg.rivales.forEach((r, i) => { const c = nuevo(r.nombre, r.setup, orden[i + 1]); const d0 = tr.id === 'puente' ? [3.8, 11, 14.6][i % 3] : tr.carriles ? [6, 2, 5][i % 3] : [-2.4, 1.2, 2.6][i % 3]; const f = cfg.dificultad ? PERFIL[cfg.dificultad] : null; c.bot = new Bot(c.sim, tr, Math.max(0.1, r.habilidad + (f?.ritmo ?? 0)), cfg.semilla + i * 77 + 5, d0); if (f) Object.assign(c.bot, { perfil: f, presa: this.yo.sim, jauria: this.jauria }); c.bot.carril = tr.camino.proyecta(c.sim.x, c.sim.z, c.sim.hint).d; this.corredores.push(c); });
   }
   /** Avanza el tiempo real en pasos fijos; devuelve cuántos dio. */
   /** Pose anterior de cada coche, para interpolar el dibujo entre pasos fijos. */
@@ -42,7 +42,7 @@ export class Carrera {
       if (this.t >= 0) { this.estado = 'corriendo'; this.t = 0; }
     }
     const corre = this.estado !== 'cuenta', quieto = INPUT0(), sims = this.sims;
-    this.trafico.step(dt, !corre); if ((this.tRep += dt) > 0.5) { this.tRep = 0; this.trafico.restaura(this.corredores.filter((c) => c === this.yo || (c.fin === null && !c.fuera)).map((c) => c.sim)); }
+    this.jauria.gracia = Math.max(0, this.jauria.gracia - dt); this.trafico.step(dt, !corre); if ((this.tRep += dt) > 0.5) { this.tRep = 0; this.trafico.restaura(this.corredores.filter((c) => c === this.yo || (c.fin === null && !c.fuera)).map((c) => c.sim)); }
     for (const c of this.corredores) {
       let i = c.bot ? c.bot.step(dt, c.avance, this.trafico, sims, c.avance - this.yo.avance) : inp;
       if (!corre) { i = { ...quieto, freno: 0, mano: true }; if (c.bot) c.bot.atorado = 0; } else if (c.fin !== null) i = { steer: i.steer, gas: 0, freno: c.sim.vel > 4 ? 0.75 : 0, mano: false };
@@ -50,7 +50,7 @@ export class Carrera {
       const tocados = this.trafico.choca(c.sim); if (c === this.yo && tocados.length) { this.combo = 0; tocados.forEach((q) => this.cerca.set(q.id, 1e9)); }
     }
     for (let a = 0; a < sims.length; a++) for (let b = a + 1; b < sims.length; b++) { const d = (sims[a].x - sims[b].x) ** 2 + (sims[a].z - sims[b].z) ** 2; if (d < 30) chocaCoches(sims[a], sims[b]); }
-    for (const c of this.corredores) { this.progreso(c, dt); this.revisaMotor(c); }
+    this.golpeados(); for (const c of this.corredores) { this.progreso(c, dt); this.revisaMotor(c); }
     const o = this.orden.sort((a, b) => (a.fin ?? 1e9) - (b.fin ?? 1e9) || +a.fuera - +b.fuera || b.avance - a.avance); o.forEach((c, i) => (c.pos = i + 1));
     if (corre && this.yo.fin === null) { this.rebasesCercanos(dt); const s = this.yo.sim; this.grab.graba(this.t, s.x, s.y, s.z, s.yaw); }
     for (const e of this.yo.sim.ev) if (e.t === 'golpe' && e.f > 3) this.golpes++; else if (e.t === 'aterriza' && corre && this.yo.fin === null && this.yo.sim.vuelo > 0.5 && !this.yo.sim.volcado) { const pts = Math.round(this.yo.sim.vuelo * 5) * 50; this.estilo += pts; this.avisos.push({ t: 'vuelo', s: this.yo.sim.vuelo, pts }); }
@@ -60,6 +60,12 @@ export class Carrera {
     const yo = c === this.yo; if (yo) for (const e of c.sim.ev) if (e.t === 'fuego' && !this.avisoFuego && c.fin === null) { this.avisoFuego = true; this.avisos.push({ t: 'fuego' }); }
     if (!c.sim.dano.muerto || c.fuera || c.fin !== null) return; c.fuera = true; if (yo) { this.estado = 'fin'; this.perdio = true; this.avisos.push({ t: 'perdio' }); } else this.avisos.push({ t: 'fuera', nombre: c.nombre });
   }
+  /** Avisa cuando te cruzan y premia cruzar a un rival. Solo da puntos de estilo. */
+  private golpeados() {
+    for (const c of this.corredores) { const s = c.sim; if (s.toques === (this.nToq.get(c) ?? 0)) continue; this.nToq.set(c, s.toques); if (s.toque !== 'cola' || Math.abs(s.yawRate) < 0.7 || this.yo.fin !== null) continue;
+      if (c === this.yo) { this.avisos.push({ t: 'cruzado', gira: s.yawRate > 0 ? 'der' : 'izq' }); this.combo = 0; } else if ((s.x - this.yo.sim.x) ** 2 + (s.z - this.yo.sim.z) ** 2 < 30) { this.estilo += 300; this.avisos.push({ t: 'cruzaste', nombre: c.nombre, pts: 300 }); } }
+  }
+  private nToq = new Map<Corredor, number>();
   perdio = false; private avisoFuego = false;
   private progreso(c: Corredor, dt: number) {
     const tr = this.cfg.track, s = c.sim, a = tr.avance(s), yo = c === this.yo;
@@ -77,7 +83,7 @@ export class Carrera {
   }
   rescata(c: Corredor = this.yo) {
     if (c.fuera) return;
-    const p = this.cfg.track.rescate(clamp(c.max - 4, 0, this.cfg.track.largo - 5), c.sim); c.sim.coloca(p.x, p.y, p.z, p.yaw, 8); c.bot?.alRescatar(); if (c === this.yo) { this.avisos.push({ t: 'rescate' }); this.combo = 0; }
+    const p = this.cfg.track.rescate(clamp(c.max - 4, 0, this.cfg.track.largo - 5), c.sim); this.trafico.abre(p.x, p.y, p.z); c.sim.coloca(p.x, p.y, p.z, p.yaw, 8); c.bot?.alRescatar(); if (c === this.yo) { this.avisos.push({ t: 'rescate' }); this.combo = 0; }
   }
   private rebufo(c: Corredor, dt: number) {
     const s = c.sim, [fx, fz] = s.f; let ok = false;

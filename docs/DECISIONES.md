@@ -118,3 +118,12 @@ GitHub Pages solo sirve archivos: no hay salas, presencia ni pagos reales. `src/
 - **Lumbre.** Hay una sola luz de fuego en escena (escape, motor en llamas o explosión; gana la más fuerte). Ilumina coche, tráfico, piso, muros y humo.
 - **Humo de derrape.** Existía, pero se encogía cerca de la cámara y en tu coche no se veía. Ahora se desvanece solo si está casi encima del lente.
 
+## 0.9.0
+
+- **Dificultad.** Fácil, medio y difícil, en la tarjeta de modo del menú. Cambia cómo manejan los bots (`PERFIL` en `src/modes/bot.ts`): ritmo, qué tan seguido buscan el golpe, cuántos a la vez, respiro tras pegarte y si te cierran el paso. No cambia la física: corren con el mismo coche y las mismas reglas que tú, sin velocidad extra.
+- **Bots que no se estampan solos.** El volante sigue una línea y compensa el retraso del coche; antes de cambiar de carril simulan 3.5 s contra el tráfico. En pruebas, solos, no chocan en El Nudo ni en el Puente; en la Ciudad todavía se dan uno o dos golpes por carrera.
+- **Ataques.** Se emparejan, buscan tu llanta trasera o tu puerta y tiran el volante. También empujan desde atrás y cierran el paso. Si hay tráfico en medio, esquivan y vuelven a intentarlo.
+- **Golpes de lado** (`CarSim.toca`). Atrás y de costado: la cola se suelta y hay que contravolantear. A media puerta: te avienta uno o dos metros. Por atrás y descentrado: menea el coche. Vale igual para el jugador y los bots; quien pega sale menos movido. Ninguna pieza ni coche lo cambia.
+- **Estilo.** Cruzar a un rival da 300 puntos de estilo, que no afectan la carrera.
+- **Rescate.** Ya no deja al coche encima del tráfico.
+

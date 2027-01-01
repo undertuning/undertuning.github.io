@@ -59,6 +59,8 @@ export class Trafico {
       q.s += q.vact * q.dir * dt; if (q.cam) { q.s = Math.max(1, Math.min(q.cam.largo - 1, q.s)); this.situa(q); continue; } if (q.dir < 0 && q.s < 12) q.s += this.L - 20; if (q.dir > 0 && q.s > this.L) q.s = 30; this.situa(q);
     }
   }
+  /** Deja libre el lugar donde se va a rescatar a alguien: quien esté ahí se recorre hasta donde haya hueco. */
+  abre(x: number, y: number, z: number) { for (const q of this.v) { let n = 0; while (!q.cam && Math.abs(q.y - y) < 3 && Math.hypot(q.x - x, q.z - z) < 17 && n++ < 6) { q.s += q.dir > 0 ? 24 : -24; if (q.golpeado) { q.golpeado = false; q.gol = []; q.ox = q.oz = q.oyaw = q.vx = q.vz = q.w = 0; q.vact = q.v; this.parados = this.parados.filter((o) => o !== q); } this.situa(q); } } }
   private parados: Veh[] = [];
   /** Cuánto se corrió de su carril al golpearlo. */
   private lado(q: Veh) { const m = (q.cam ?? this.tr.camino).en(q.s); return -q.ox * Math.cos(m.yaw) + q.oz * Math.sin(m.yaw); }
