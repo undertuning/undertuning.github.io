@@ -1,7 +1,8 @@
-import { BufferAttribute, Color, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, PlaneGeometry, Points, PointsMaterial, BufferGeometry, DoubleSide, GLSL3, ShaderMaterial, Vector3 } from 'three';
+import { AdditiveBlending, BufferAttribute, Color, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, PlaneGeometry, Points, PointsMaterial, BufferGeometry, DoubleSide, GLSL3, ShaderMaterial, Vector3 } from 'three';
 import { MeshBuilder, RGB, V3, hex, mix } from '../game/meshbuilder';
 import { env, FOG_GLSL, glowMaterial } from '../game/materials';
 import { hash3, mulberry32, range } from '../game/rng';
+import { LUNA, type Tono } from './clima';
 
 const lerp3 = (st: [number, RGB][], t: number): RGB => { for (let i = 1; i < st.length; i++) if (t <= st[i][0]) return mix(st[i - 1][1], st[i][1], (t - st[i - 1][0]) / (st[i][0] - st[i - 1][0])); return st[st.length - 1][1]; };
 const SOL: [number, RGB][] = [[-0.1, hex(0xffb24a)], [0.02, hex(0xffbe5c)], [0.12, hex(0xff9d56)], [0.26, hex(0xf07f6e)], [0.45, hex(0xcf6a94)], [0.75, hex(0x9a5f9f)], [1, hex(0x7f5aa0)]];
@@ -13,20 +14,22 @@ const PUERTO: [number, RGB][] = [[-0.1, hex(0x3a2f66)], [0.03, hex(0x3b3068)], [
 /** Domo facetado con degradado: vértices suaves + salto de tono por cara. */
 export class Cielo extends Group {
   sol = new Group();
-  constructor(kind: 'atardecer' | 'noche' | 'puerto', sun: Vector3) {
+  constructor(kind: 'atardecer' | 'noche' | 'puerto', sun: Vector3, tono?: Tono) {
     super();
-    const g = new IcosahedronGeometry(1500, 6), P = g.getAttribute('position'), c = new Float32Array(P.count * 3), s = sun.clone().normalize();
+    const NO: [number, RGB][] = tono ? tono.cielo.map(([y, c]) => [y, hex(c)]) : kind === 'noche' ? NOCHE : PUERTO, g = new IcosahedronGeometry(1500, 6), P = g.getAttribute('position'), c = new Float32Array(P.count * 3), s = sun.clone().normalize();
     for (let i = 0; i < P.count; i += 3) {
       const mx = (P.getX(i) + P.getX(i + 1) + P.getX(i + 2)) / 4500, mz = (P.getZ(i) + P.getZ(i + 1) + P.getZ(i + 2)) / 4500, my = (P.getY(i) + P.getY(i + 1) + P.getY(i + 2)) / 4500;
       const j = (hash3(mx * 3, my * 3, mz * 3) - 0.5) * (kind === 'atardecer' ? 0.085 : 0.05), jt = (hash3(mz, mx, my) - 0.5) * 0.07;
       for (let k = 0; k < 3; k++) {
         const x = P.getX(i + k) / 1500, y = P.getY(i + k) / 1500, z = P.getZ(i + k) / 1500, a = Math.max(0, (x * s.x + z * s.z) / Math.hypot(x, z, 1e-4)) ** 5;
-        const q = kind !== 'atardecer' ? lerp3(kind === 'noche' ? NOCHE : PUERTO, y + jt * 0.3) : mix(lerp3(LEJOS, y + jt), lerp3(SOL, y + jt), a); const K = new Color(q[0] * (1 + j), q[1] * (1 + j), q[2] * (1 + j)).convertSRGBToLinear(); K.toArray(c, (i + k) * 3);
+        const q = kind !== 'atardecer' ? lerp3(NO, y + jt * 0.3) : mix(lerp3(LEJOS, y + jt), lerp3(SOL, y + jt), a); const K = new Color(q[0] * (1 + j), q[1] * (1 + j), q[2] * (1 + j)).convertSRGBToLinear(); K.toArray(c, (i + k) * 3);
       }
     }
     g.setAttribute('color', new BufferAttribute(c, 3)); const m = new Mesh(g, new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, fog: false, depthWrite: false })); m.renderOrder = -10; this.add(m);
-    if (kind === 'atardecer') this.atardecer(s); else this.estrellas();
+    if (kind === 'atardecer') this.atardecer(s); else if (tono) this.noche(tono); else this.estrellas();
   }
+  /** Suelta la memoria de la tarjeta gráfica. */
+  suelta() { this.traverse((o) => { const m = o as Mesh; m.geometry?.dispose(); (m.material as MeshBasicMaterial | undefined)?.dispose(); }); }
   private atardecer(s: Vector3) {
     const p = s.clone().setY(0).normalize().multiplyScalar(1250), b = new MeshBuilder(); b.jitter = 0.03;
     const n = 11, R = 105, r = mulberry32(3); const rim: V3[] = Array.from({ length: n }, (_, i) => { const a = (i / n) * 6.283; return [Math.cos(a) * R * range(r, 0.93, 1.05), Math.sin(a) * R * range(r, 0.93, 1.05), 0]; });
@@ -46,9 +49,24 @@ export class Cielo extends Group {
     const ng = nb.geometry(), NC = ng.getAttribute('color'), nc = new Float32Array(NC.count * 3); for (let i = 0; i < NC.count; i++) new Color(NC.getX(i), NC.getY(i), NC.getZ(i)).convertSRGBToLinear().toArray(nc, i * 3); ng.setAttribute('color', new BufferAttribute(nc, 3));
     const nm = new Mesh(ng, new MeshBasicMaterial({ vertexColors: true, fog: false })); nm.renderOrder = -6; this.add(nm);
   }
-  private estrellas() {
-    const r = mulberry32(8), n = 220, p = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const a = r() * 6.283, y = 0.1 + r() * 0.85, q = Math.sqrt(1 - y * y); p.set([Math.cos(a) * q * 1400, y * 1400, Math.sin(a) * q * 1400], i * 3); }
-    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(p, 3)); const m = new Points(g, new PointsMaterial({ color: 0xc9cdf5, size: 2, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.8, depthWrite: false })); m.renderOrder = -9; this.add(m);
+  /** Luna facetada con cráteres, su resplandor, nubes que la cruzan y el brillo de la ciudad en el horizonte. */
+  private noche(t: Tono) {
+    if (t.estrellas > 0.05) { this.estrellas(t.estrellas); } const lin = (g: BufferGeometry) => { const C = g.getAttribute('color'), c = new Float32Array(C.count * 3); for (let i = 0; i < C.count; i++) new Color(C.getX(i), C.getY(i), C.getZ(i)).convertSRGBToLinear().toArray(c, i * 3); g.setAttribute('color', new BufferAttribute(c, 3)); return g; }, glow = (w: number, h: number, c: string, o: number, ro: number) => { const m = new Mesh(new PlaneGeometry(w, h), glowMaterial('round', o)); (m.material as MeshBasicMaterial).color.set(c); m.renderOrder = ro; return m; };
+    const D = 1200, l = this.sol, r = mulberry32(19), b = new MeshBuilder(); b.jitter = 0.02; const R = 74, n = 22, rim = (k: number, q: number): V3 => { const a = (k / n) * 6.2832; return [Math.cos(a) * R * q, Math.sin(a) * R * q, 0]; }, cr: [number, number, number][] = [[-0.3, 0.28, 0.24], [0.26, 0.42, 0.14], [0.2, -0.2, 0.3], [-0.42, -0.34, 0.16], [0.55, 0.08, 0.12], [-0.05, 0.66, 0.12], [-0.02, -0.64, 0.13]];
+    for (let j = 0; j < 7; j++) for (let k = 0; k < n; k++) { const q0 = j / 7, q1 = (j + 1) / 7, P = [rim(k, q0), rim(k, q1), rim(k + 1, q1), rim(k + 1, q0)], col = (T: V3[]): RGB => { const x = (T[0][0] + T[1][0] + T[2][0]) / 3 / R, y = (T[0][1] + T[1][1] + T[2][1]) / 3 / R; let v = 1 - 0.1 * Math.max(0, -x * 0.7 - y * 0.5) - r() * 0.035; for (const [cx, cy, cq] of cr) { const d = Math.hypot(x - cx, y - cy) / cq; if (d < 1) v -= 0.15 * (1 - d * 0.5); } return [0.98 * v, 0.965 * v, 0.9 * v + 0.05]; }; b.tri(P[0], P[1], P[2], col([P[0], P[1], P[2]])); if (j) b.tri(P[0], P[2], P[3], col([P[0], P[2], P[3]])); }
+    const disco = new Mesh(lin(b.geometry()), new MeshBasicMaterial({ vertexColors: true, fog: false, depthWrite: false, side: DoubleSide, transparent: true, opacity: Math.min(1, 0.15 + t.luna) })); disco.renderOrder = -8; l.add(glow(1500, 1100, '#3a4fae', 0.34 * t.luna + 0.05, -9), glow(560, 560, '#8fa4f2', 0.5 * t.luna, -9), disco, glow(330, 330, '#dfe6ff', 0.3 * t.luna, -7)); l.position.copy(LUNA).multiplyScalar(D); l.lookAt(0, 0, 0); this.add(l);
+    // ciudad encendida detrás del horizonte
+    const h = new MeshBuilder(), N = 36, c0 = t.resplandor; for (let k = 0; k < N; k++) { const a = (k / N) * 6.2832, e = ((k + 1) / N) * 6.2832, f = (q: number) => 0.55 + 0.3 * Math.sin(q * 2 + 1) + 0.2 * Math.sin(q * 5), A = (q: number, y: number): V3 => [Math.sin(q) * 1380, y, Math.cos(q) * 1380], col = (q: number): RGB => [0.34 * c0 * f(q), 0.15 * c0 * f(q), 0.27 * c0 * f(q)]; h.quad(A(e, -60), A(a, -60), A(a, 250), A(e, 250), col(a)); }
+    const hg = h.geometry(), y = hg.getAttribute('position'), hc = hg.getAttribute('color'), hh = new Float32Array(y.count * 3); for (let i = 0; i < y.count; i++) { const k = y.getY(i) > 0 ? 0 : 1; hh.set([hc.getX(i) * k, hc.getY(i) * k, hc.getZ(i) * k], i * 3); } hg.setAttribute('color', new BufferAttribute(hh, 3)); const hm = new Mesh(hg, new MeshBasicMaterial({ vertexColors: true, fog: false, depthWrite: false, transparent: true, blending: AdditiveBlending, side: DoubleSide })); hm.renderOrder = -9; this.add(hm);
+    // terreno lejano: tapa el cielo debajo del horizonte, para que ninguna torre parezca flotar
+    const su = new MeshBuilder(), NA: RGB = [t.a[0] * 0.5, t.a[1] * 0.5, t.a[2] * 0.55]; su.jitter = 0.02; for (let k = 0; k < N; k++) { const a = (k / N) * 6.2832, e = ((k + 1) / N) * 6.2832, A = (q: number, w: number, y = -1.5): V3 => [Math.sin(q) * w, y, Math.cos(q) * w]; su.quad(A(a, 170), A(e, 170), A(e, 520), A(a, 520), NA); su.quad(A(a, 520), A(e, 520), A(e, 1360, 4), A(a, 1360, 4), t.a); } const sm = new Mesh(lin(su.geometry()), new MeshBasicMaterial({ vertexColors: true, fog: false, depthWrite: false, side: DoubleSide })); sm.renderOrder = -7; this.add(sm);
+    // nubes bajas facetadas: panza teñida por la ciudad, orilla plateada del lado de la luna
+    const nb = new MeshBuilder(), q = mulberry32(77), cn = Math.round(6 + t.nubes * 20); nb.jitter = 0.04; for (let i = 0; i < cn; i++) { const a = i < 5 ? Math.atan2(LUNA.x, LUNA.z) + (i - 2) * 0.33 + q() * 0.14 : q() * 6.283, el = i < 5 ? 0.24 + q() * 0.24 : 0.08 + q() * 0.42, sz = 0.7 + q() * 1.3, cx = Math.sin(a) * 1120, cz = Math.cos(a) * 1120, cy = el * 1120, tx = Math.cos(a), tz = -Math.sin(a), ce = mix(hex(t.cielo[2][1]), hex(t.cielo[1][1]), 0.5), pl: RGB = [0.62, 0.68, 0.92]; for (let k = 0; k < 6; k++) { const u = (k - 2.5) * 52 * sz + range(q, -16, 16) * sz, e = 1 - Math.abs(k - 2.5) / 3.3; nb.blob(cx + tx * u, cy + 8 * e * sz, cz + tz * u, (40 + 34 * e) * sz, (7 + 15 * e) * sz, (40 + 34 * e) * sz, (m) => { const d = Math.max(0, m[0] * LUNA.x * -0.4 + m[1] * 0.85 + m[2] * LUNA.z * -0.2), cerca = Math.max(0, (cx * LUNA.x + cz * LUNA.z + cy * LUNA.y) / 1180) ** 6; return mix(mix(ce, [0.5, 0.25, 0.42], Math.max(0, -m[1]) * 0.35 * t.resplandor), pl, d * t.luna * (0.12 + 0.6 * cerca)); }, k + i * 7, 0.3, 0); } }
+    const nm = new Mesh(lin(nb.geometry()), new MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true, opacity: 0.9 })); nm.renderOrder = -6; this.add(nm);
+  }
+  private estrellas(k = 0.8) {
+    const r = mulberry32(8), n = 420, p = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const a = r() * 6.283, y = 0.1 + r() * 0.85, q = Math.sqrt(1 - y * y); p.set([Math.cos(a) * q * 1400, y * 1400, Math.sin(a) * q * 1400], i * 3); }
+    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(p, 3)); const m = new Points(g, new PointsMaterial({ color: 0xc9cdf5, size: 2, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.85 * k, depthWrite: false })); m.renderOrder = -9; this.add(m);
   }
 }
 

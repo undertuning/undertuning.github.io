@@ -9,11 +9,12 @@ import type { Parado } from '../car/trafficModel';
 import type { CityTrack } from './cityTrack';
 import { Capas, fachada, halo, NEON } from './facade';
 import { BASURAS, bolardo, cajaMadera, cerezo, contenedor, conteinerMar, rampaMadera } from './props';
+import { aplicaClima, LUNA, TONO, type Clima } from './clima';
 import { Cielo } from './sky';
 import { FICHA, hayUrbano, Urbano, type Pieza } from './urbano';
 
-const C = 60, LUNA = new Vector3(-0.4, 0.75, 0.5).normalize();
-export const ambiente = (nx: number, ny: number, nz: number, y: number, o: RGB) => { const u = ny * 0.5 + 0.5, m = Math.max(0, nx * LUNA.x + ny * LUNA.y + nz * LUNA.z), a = 0.72 + 0.28 * Math.min(1, Math.max(0, y) / 1.4 + (ny > 0.6 ? 1 : 0)); o[0] = (0.17 + 0.08 * u + 0.08 * m) * a; o[1] = (0.14 + 0.08 * u + 0.09 * m) * a; o[2] = (0.2 + 0.12 * u + 0.13 * m) * a; };
+const C = 60;
+export const ambiente = (nx: number, ny: number, nz: number, y: number, o: RGB) => { const u = ny * 0.5 + 0.5, m = Math.max(0, nx * -0.4 + ny * 0.55 + nz * 0.62), a = 0.72 + 0.28 * Math.min(1, Math.max(0, y) / 1.4 + (ny > 0.6 ? 1 : 0)); o[0] = (0.17 + 0.08 * u + 0.1 * m) * a; o[1] = (0.145 + 0.08 * u + 0.125 * m) * a; o[2] = (0.215 + 0.13 * u + 0.2 * m) * a; };
 const ambY = (nx: number, ny: number, nz: number, _y: number, o: RGB) => ambiente(nx, ny, nz, 2, o);
 
 /** Ya en la GPU, la copia en memoria sobra: en teléfonos ahorra decenas de MB. */
@@ -23,13 +24,14 @@ interface Celda { fac: MeshBuilder; prop: MeshBuilder; piso: MeshBuilder; halo: 
 export const congela = (o: Object3D) => { o.updateMatrixWorld(true); o.updateMatrixWorld = () => {}; };
 
 export class CityScene implements Escena3D {
-  group = new Group(); luces = new Luces(ambY); private cielo = new Cielo('noche', new Vector3(0, 0, 1)); private celdas: { g: Group; x: number; z: number; e: Mesh | null }[] = []; private mats: ShaderMaterial[] = [];
+  group = new Group(); luces = new Luces(ambY); private cielo = new Cielo('noche', LUNA, TONO.luna); private celdas: { g: Group; x: number; z: number; e: Mesh | null }[] = []; private mats: ShaderMaterial[] = [];
   private basura: { m: InstancedMesh; idx: number[]; tipo: string }[] = []; private bM: Float32Array = new Float32Array(0); private bC: Float32Array = new Float32Array(0); private trozoMat = new MeshBasicMaterial({ vertexColors: true, color: 0xb9a8c0 }); private tBas = 0; private o = new Object3D(); vista = 185;
   constructor(private tr: CityTrack | null, private espejo = true) {
     this.niebla(); this.group.add(this.cielo, this.urb.group);
   }
   urb = new Urbano(); private postes: { x: number; y: number; z: number; dx: number; dz: number }[] = [];
-  private niebla() { env.uFogA.value.set(0.19, 0.12, 0.27); env.uFogB.value.set(0.22, 0.13, 0.29); env.uFog.value.set(45, 215, 0.95); env.uSun.value.set(0, 0.2, 1); }
+  clima: Clima = 'luna'; /** Aplica el clima y cambia el cielo si hace falta. */
+  niebla(c: Clima = this.clima) { if (c !== this.clima) { this.cielo.suelta(); this.group.remove(this.cielo); this.cielo = new Cielo('noche', LUNA, TONO[c]); this.group.add(this.cielo); this.clima = c; } aplicaClima(c); }
   /** La ciudad se construye una vez y se reutiliza entre carreras. */
   cambia(tr: CityTrack) { this.tr = tr; this.niebla(); this.tBas = 0; }
   /** Genera la ciudad por etapas para poder mostrar progreso. */
@@ -40,7 +42,7 @@ export class CityScene implements Escena3D {
     for (const s of SOLIDOS) if (s.tipo === 'poste') this.poste(cel(s.x, s.z), s.x, s.z, s.yaw);
     // 2. fachadas sobre cada borde
     let n = 0; const ult: Pieza[] = [];
-    const elige = (q: number, t: string): Pieza | null => { if (!hayUrbano() || r() > 0.7) return null; const O: Pieza[] = t === 'industrial' ? ['taller', 'parking', 'deptos', 'taller'] : t === 'lote' ? ['taller', 'deptos', 'ramen'] : t === 'avenida' ? ['karaoke', 'konbini', 'deptos', 'ramen', 'parking', 'izakaya'] : ['ramen', 'izakaya', 'karaoke', 'taller', 'konbini', 'izakaya']; for (let k = 0; k < 6; k++) { const id = O[Math.floor(r() * O.length)], s = q - FICHA[id].w - 0.3; if (!ult.includes(id) && (s > 6 || (s > -0.3 && s < 0.8))) return id; } return null; };
+    const elige = (q: number, t: string): Pieza | null => { if (!hayUrbano() || r() > 0.7) return null; const O: Pieza[] = t === 'industrial' ? ['taller', 'parking', 'deptos', 'taller', 'oficinas'] : t === 'lote' ? ['taller', 'deptos', 'ramen'] : t === 'avenida' ? ['karaoke', 'konbini', 'deptos', 'ramen', 'parking', 'izakaya', 'oficinas', 'juegos'] : ['ramen', 'izakaya', 'karaoke', 'taller', 'konbini', 'juegos', 'oficinas', 'izakaya']; for (let k = 0; k < 6; k++) { const id = O[Math.floor(r() * O.length)], s = q - FICHA[id].w - 0.3; if (!ult.includes(id) && (s > 6 || (s > -0.3 && s < 0.8))) return id; } return null; };
     for (const w of MUROS) {
       const len = Math.abs(w.bx - w.ax) + Math.abs(w.bz - w.az), tx = w.nz, tz = -w.nx, inv = tx * (w.bx - w.ax) + tz * (w.bz - w.az) < 0, ox = inv ? w.bx : w.ax, oz = inv ? w.bz : w.az; let u = 0;
       while (u < len - 0.05) {
@@ -86,7 +88,7 @@ export class CityScene implements Escena3D {
     // 6. torres de fondo
     const T = new MeshBuilder(), hr = mulberry32(31); let tr = 0, it = 0;
     while (tr < 74 && it++ < 1500) { const x = range(hr, -150, 900), z = range(hr, -210, 910), w = range(hr, 9, 15), h = range(hr, 26, 66); let ok = true; for (let a = -1; a <= 1 && ok; a++) for (let b = -1; b <= 1; b++) if (dentro(x + a * (w + 10), z + b * (w + 10)) || dentro(x + a * w * 0.6, z + b * w * 0.6)) { ok = false; break; } if (!ok) continue; tr++; const K = hex([0x3a3358, 0x2f2c50, 0x443a5c][tr % 3]); T.box(x, h / 2, z, w * 2, h, w * 2, K, L.PLAIN, { noBottom: true }); T.box(x, h + 1.4, z, w * 0.9, 2.8, w * 0.9, mul(K, 0.8));
-      for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (let y = 10; y < h - 3; y += 4.2) for (let k = -2; k <= 2; k++) if (hr() < 0.24) { const u = k * w * 0.36, f = w + 0.06, tx = nz, tz = -nx, cx = x + nx * f + tx * u, cz = z + nz * f + tz * u, q = 1.35, col: RGB = hr() < 0.85 ? [1, 0.85, 0.55] : [0.65, 0.8, 1], g = 0.6 + hr() * 0.35; T.quad([cx - tx * q, y, cz - tz * q], [cx + tx * q, y, cz + tz * q], [cx + tx * q, y + 1.7, cz + tz * q], [cx - tx * q, y + 1.7, cz - tz * q], mul(col, g), L.EMIS); }
+      for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (let y = 10; y < h - 3; y += 4.2) for (let k = -2; k <= 2; k++) if (hr() < 0.34) { const u = k * w * 0.36, f = w + 0.06, tx = nz, tz = -nx, cx = x + nx * f + tx * u, cz = z + nz * f + tz * u, q = 1.35, col: RGB = hr() < 0.85 ? [1, 0.85, 0.55] : [0.65, 0.8, 1], g = 0.6 + hr() * 0.35; T.quad([cx - tx * q, y, cz - tz * q], [cx + tx * q, y, cz + tz * q], [cx + tx * q, y + 1.7, cz + tz * q], [cx - tx * q, y + 1.7, cz - tz * q], mul(col, g), L.EMIS); }
       if (hr() < 0.25) { const n = NEON[tr % 6]; T.box(x, h - 3, z + w + 0.2, w * 1.2, 0.5, 0.2, n, L.EMIS); } }
     yield 0.64;
     // 7. hornear luz y crear mallas
@@ -104,8 +106,8 @@ export class CityScene implements Escena3D {
   private poste(c: Celda, x: number, z: number, yaw: number) {
     const y = relieve(x, z), s = Math.abs(Math.sin(yaw)) > 0.5, b = c.prop, K = hex(0x5c5468); let dx = 0, dz = 0; for (const [a, d] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (esAsfalto(x + a * 2.4, z + d * 2.4)) { dx = a; dz = d; } void s;
     if (hayUrbano() && this.nPoste++ % 3) { this.urb.pon('poste', new Matrix4().makeRotationY(Math.atan2(dx, dz) + Math.PI / 2).setPosition(x, y, z), this.luces, c.halo, 0); this.postes.push({ x, y, z, dx, dz }); } else { b.cyl(x, y, z, 0.24, 0.19, 0.7, 6, K); b.bar([x, y + 0.6, z], [x, y + 6.4, z], 0.24, K, 0, 0.18, 6); } b.bar([x, y + 6.4, z], [x + dx * 0.9, y + 7.05, z + dz * 0.9], 0.15, K); b.bar([x + dx * 0.9, y + 7.05, z + dz * 0.9], [x + dx * 2.1, y + 7.15, z + dz * 2.1], 0.13, K);
-    const lx = x + dx * 2.4, lz = z + dz * 2.4, ly = y + 7.12; b.box(lx, ly, lz, dx ? 0.95 : 0.42, 0.17, dz ? 0.95 : 0.42, K); b.box(lx, ly - 0.1, lz, dx ? 0.78 : 0.32, 0.06, dz ? 0.78 : 0.32, [1, 0.93, 0.68], L.EMIS); const W: RGB = [0.62, 0.45, 0.24]; halo(c.halo, lx, ly - 0.15, lz, 1.3, W); c.halo.quad([lx, ly - 1.4, lz + 1.3], [lx, ly - 1.4, lz - 1.3], [lx, ly + 1.1, lz - 1.3], [lx, ly + 1.1, lz + 1.3], W, L.EMIS);
-    for (const [a, d] of [[1, 0], [0, 1]]) c.cono.quad([lx - a * 2.6, ly - 6.9, lz - d * 2.6], [lx + a * 2.6, ly - 6.9, lz + d * 2.6], [lx + a * 2.6, ly, lz + d * 2.6], [lx - a * 2.6, ly, lz - d * 2.6], [0.15, 0.1, 0.055], L.EMIS); this.luces.pon(lx, ly - 0.9, lz, [1, 0.74, 0.46], 1.25, 14);
+    const lx = x + dx * 2.4, lz = z + dz * 2.4, ly = y + 7.12; b.box(lx, ly, lz, dx ? 0.95 : 0.42, 0.17, dz ? 0.95 : 0.42, K); b.box(lx, ly - 0.1, lz, dx ? 0.78 : 0.32, 0.06, dz ? 0.78 : 0.32, [1, 0.93, 0.68], L.EMIS); const W: RGB = [0.95, 0.66, 0.34]; halo(c.halo, lx, ly - 0.12, lz, 2.1, W); c.halo.quad([lx, ly - 2.2, lz + 2.1], [lx, ly - 2.2, lz - 2.1], [lx, ly + 2, lz - 2.1], [lx, ly + 2, lz + 2.1], W, L.EMIS);
+    for (const [a, d] of [[1, 0], [0, 1]]) c.cono.quad([lx - a * 3.9, ly - 6.9, lz - d * 3.9], [lx + a * 3.9, ly - 6.9, lz + d * 3.9], [lx + a * 3.9, ly, lz + d * 3.9], [lx - a * 3.9, ly, lz - d * 3.9], [0.3, 0.2, 0.105], L.EMIS); this.luces.pon(lx, ly - 0.9, lz, [1, 0.74, 0.44], 1.95, 16);
   }
   /** Sube toda la ciudad a la tarjeta gráfica durante la carga; si no, cada cuadra nueva daría un tirón. */
   *precalienta(r: WebGLRenderer): Generator<number> {

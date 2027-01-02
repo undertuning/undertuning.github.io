@@ -9,20 +9,20 @@ import { LUMBRE_COCHE, reflejo } from './carMaterial';
 const IDS = ['sedan', 'compacto', 'pickup', 'van', 'camion'] as const;
 interface Ficha { largo: number; ancho: number; alto: number; /** Centro de faros y calaveras: |x|, y. */ del: number[]; tra: number[]; /** Altura donde empiezan los vidrios. */ cint: number }
 const F = fichas as Record<(typeof IDS)[number], Ficha>;
-interface Civil { lod: BufferGeometry[]; /** De cerca: atlas del modelo. De lejos: retratos de lado, arriba, frente y atrás. */ tx: [Texture, Texture][] }
+interface Civil { lod: BufferGeometry[]; /** Retratos de lado, arriba, frente y atrás: color y máscaras. */ tx: [Texture, Texture] }
 let pedido: Promise<Civil[]> | null = null;
 
-const tex = async (u: string, srgb: boolean) => { const t = await new TextureLoader().loadAsync(u); t.flipY = false; if (srgb) t.colorSpace = SRGBColorSpace; t.minFilter = LinearMipmapLinearFilter; t.anisotropy = 4; return t; };
+const tex = async (u: string, srgb: boolean) => { const t = await new TextureLoader().loadAsync(u); t.flipY = false; if (srgb) t.colorSpace = SRGBColorSpace; t.minFilter = LinearMipmapLinearFilter; t.anisotropy = 8; return t; };
 /** Sin conexión: una caja pintada con las medidas del choque. El tráfico nunca puede ser invisible. */
 function reserva(t: number): Civil {
   const [l, w] = MEDIDAS[t], h = F[IDS[t]].alto, g = new BoxGeometry(w * 2, h - 0.25, l * 2, 4, 3, 8); g.translate(0, h / 2 + 0.12, 0); const n = g.getAttribute('normal'), na = new Int8Array(n.count * 4); for (let i = 0; i < n.count; i++) { na[i * 4] = n.getX(i) * 127; na[i * 4 + 1] = n.getY(i) * 127; na[i * 4 + 2] = n.getZ(i) * 127; na[i * 4 + 3] = 110; } const A = new BufferAttribute(na, 4, true); g.setAttribute('normal', A); g.setAttribute('na', A);
-  const px = (a: number[], s: boolean) => { const q = new DataTexture(new Uint8Array(a), 1, 1); if (s) q.colorSpace = SRGBColorSpace; q.needsUpdate = true; return q; }; const u: [Texture, Texture] = [px([204, 204, 204, 255], true), px([255, 0, 0, 255], false)]; return { lod: [g, g, g], tx: [u, u] };
+  const px = (a: number[], s: boolean) => { const q = new DataTexture(new Uint8Array(a), 1, 1); if (s) q.colorSpace = SRGBColorSpace; q.needsUpdate = true; return q; }; const u: [Texture, Texture] = [px([204, 204, 204, 255], true), px([255, 0, 0, 255], false)]; return { lod: [g, g, g], tx: u };
 }
 async function baja(t: number): Promise<Civil> {
   const id = IDS[t]; for (let k = 0; k < 2; k++) try {
-    const [r, ...T] = await Promise.all([fetch(`./trafico/${id}.bin`), tex(`./trafico/${id}.webp`, true), tex(`./trafico/${id}-m.webp`, false), tex(`./trafico/${id}-p.webp`, true), tex(`./trafico/${id}-pm.webp`, false)]); if (!r.ok) throw new Error(String(r.status)); const b = await r.arrayBuffer(), h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 0, 80))) as { l: [number, number][] }; let o = 80;
+    const [r, ...T] = await Promise.all([fetch(`./trafico/${id}.bin`), tex(`./trafico/${id}.webp`, true), tex(`./trafico/${id}-m.webp`, false)]); if (!r.ok) throw new Error(String(r.status)); const b = await r.arrayBuffer(), h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 0, 80))) as { l: [number, number][] }; let o = 80;
     const lod = h.l.map(([n, i]) => { const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(Float32Array.from(new Int16Array(b, o, n * 3), (v) => v / 8000), 3)); o += n * 6; o += (4 - (o % 4)) % 4; const A = new BufferAttribute(new Int8Array(b, o, n * 4), 4, true); g.setAttribute('normal', A); g.setAttribute('na', A); o += n * 4; g.setAttribute('uv', new BufferAttribute(new Uint16Array(b, o, n * 2), 2, true)); o += n * 4; g.setIndex(new BufferAttribute(new Uint16Array(b, o, i), 1)); o += i * 2; o += (4 - (o % 4)) % 4; return g; });
-    return { lod, tx: [[T[0], T[1]], [T[2], T[3]]] };
+    return { lod, tx: [T[0], T[1]] };
   } catch (e) { console.warn(`No se pudo bajar ${id}`, e); } return reserva(t);
 }
 /** Una sola descarga para toda la sesión (~2 MB); se pide desde el menú para que la carrera no espere. */
@@ -61,7 +61,7 @@ export class TraficoModel {
   constructor(modelos: Civil[], noche: boolean) {
     const ml = haloMaterial(), sm = glowMaterial('shadow') as MeshBasicMaterial; sm.blending = 1; sm.color.set(0x120a18); sm.opacity = 0.7; const pg = new PlaneGeometry(1, 1); pg.rotateX(-Math.PI / 2); this.piso = new InstancedMesh(pg, sm, MAX * 3); this.piso.frustumCulled = false; this.piso.renderOrder = 3; this.piso.count = 0; this.group.add(this.piso);
     modelos.forEach((c, t) => {
-      const mat = c.tx.map((x) => material(x, t, noche)); this.ms.push(c.lod.map((g0, k) => { const g = new BufferGeometry(); for (const k of ['position', 'normal', 'na', 'uv']) g.setAttribute(k, g0.getAttribute(k)); g.setIndex(g0.index); const at = [0, 1, 2].map(() => new InstancedBufferAttribute(new Float32Array(MAX * 4), 4).setUsage(DynamicDrawUsage)); ['gA', 'gB', 'gC'].forEach((n, i) => g.setAttribute(n, at[i])); const m = new InstancedMesh(g, mat[k ? 1 : 0], MAX); m.setColorAt(0, this.c.set(0xffffff)); m.instanceMatrix.setUsage(DynamicDrawUsage); m.frustumCulled = false; m.count = 0; this.group.add(m); return { m, g: at, n: 0, suc: false, ahora: false }; }));
+      const mat = material(c.tx, t, noche); this.ms.push(c.lod.map((g0, k) => { const g = new BufferGeometry(); for (const k of ['position', 'normal', 'na', 'uv']) g.setAttribute(k, g0.getAttribute(k)); g.setIndex(g0.index); const at = [0, 1, 2].map(() => new InstancedBufferAttribute(new Float32Array(MAX * 4), 4).setUsage(DynamicDrawUsage)); ['gA', 'gB', 'gC'].forEach((n, i) => g.setAttribute(n, at[i])); const m = new InstancedMesh(g, mat, MAX); m.setColorAt(0, this.c.set(0xffffff)); m.instanceMatrix.setUsage(DynamicDrawUsage); m.frustumCulled = false; m.count = 0; this.group.add(m); return { m, g: at, n: 0, suc: false, ahora: false }; }));
       const l = new InstancedMesh(resplandor(t), ml, MAX); l.renderOrder = 5; l.frustumCulled = false; l.count = 0; this.ls.push(l); this.group.add(l);
     });
   }

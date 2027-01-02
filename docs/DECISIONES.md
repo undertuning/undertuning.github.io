@@ -137,3 +137,14 @@ GitHub Pages solo sirve archivos: no hay salas, presencia ni pagos reales. `src/
 - **Código.** Cerezos en lugar de palmeras, dos torii sobre la calle en El Nudo y cables de poste a poste.
 - **Sin conexión.** Si no se puede bajar la carpeta `public/ciudad` (2.7 MB), la pista se arma con las fachadas de antes.
 
+## 0.11.0
+
+- **Edificios rehechos.** Los de Tripo, ya simplificados, quedaban abollados, borrosos y con manchas en las ventanas. Ahora `tools/piezas/barrio.mjs` los arma con geometría recta y texturas dibujadas en vector: letreros, ventanas, cortinas y climas se leen de cerca. Son nueve (se suman oficinas y salón de juegos) y cinco piezas de calle, con los diseños de las imágenes originales.
+- **Interiores.** Tienda, lavandería, taller, karaoke, lobby y salón de juegos tienen cuarto con fondo, costados, piso y techo, así que al pasar se ve profundidad.
+- **Máscaras.** Cada forma se dibuja dos veces, color y máscara: qué brilla, qué es vidrio y qué muro se puede teñir. Cada edificio toma uno de cuatro colores y prende otras ventanas. Los vidrios apagados reflejan el cielo.
+- **Reflejos.** El piso mojado refleja el modelo ligero, no el retrato de lejos.
+- **Noche.** Cuatro ambientes (`src/track/clima.ts`): luna, anochecer, lluvia y neblina. Cambia en cada carrera o se fija en Ajustes. Solo es dibujo: el agarre y los tiempos son los mismos, y la prueba automática lo revisa.
+- **Luna, nubes y ciudad en el horizonte.** La luna ilumina azoteas y deja su estela en lo mojado. El terreno lejano ya no deja torres flotando.
+- **Farolas.** Más luz en el piso, cono más ancho y resplandor más grande.
+- **Tráfico.** La textura venía partida en cientos de pedazos y se le marcaban las costuras como venas. De cerca ahora usa los mismos retratos limpios que de lejos, a más resolución. Hay más colores.
+- **Mar.** Las olas no se movían porque nadie avanzaba su reloj. Ya se mueven.

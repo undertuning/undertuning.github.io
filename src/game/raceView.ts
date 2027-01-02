@@ -15,12 +15,13 @@ import { CityScene } from '../track/cityScene';
 import { CityTrack } from '../track/cityTrack';
 import { NudoScene } from '../track/nudoScene';
 import { NudoTrack } from '../track/nudoTrack';
+import { Lluvia, sinClima, type Clima } from '../track/clima';
 import { audio } from './audio';
 import { CamaraCarrera } from './camera';
 import { entorno, LucesCoche } from './envmap';
 import { Desenfoque, Viento } from './desenfoque';
 import { FuegoEscape } from './escape';
-import { lumbre } from './materials';
+import { env, lumbre } from './materials';
 import { Efectos } from './fx';
 import { L, MeshBuilder, RGB, V3 } from './meshbuilder';
 import { worldMaterial } from './materials';
@@ -41,16 +42,17 @@ export class RaceView {
   scene = new Scene(); cam = new CamaraCarrera(); fx: Efectos; escena!: Escena3D; private luces: LucesCoche; private autos: CarModel[] = []; private traf!: TraficoModel; private fant: CarModel | null = null; private puerta = new Group(); private guias: Mesh | null = null; private cpVisto = -1; private tHumo = 0; private toca = false; private noche: boolean; private tmpC = new Color(); private pinturas: Color[] = []; private motor: { /** Fuerza de la flama ahora. */ k: number; /** Explosión grande al volver a pisar. */ g: number; /** Segundos que la flama se sostiene. */ fijo: number; /** Tronidos pendientes, en segundos. */ cola: number[]; /** Sacudida de la carrocería. */ tem: number; a: number[]; c: Color }[] = []; private muelle: { p: number; r: number; y: number; vp: number; vr: number; vy: number; Y: number; V: number; Y0: number; P: number; Q: number; P0: number; alt: number; gp: number; gr: number; cae: number[]; vive: boolean; d: number; prox: number }[] = []; private pose = { x: 0, y: 0, z: 0, yaw: 0 }; private mg = worldMaterial(); private tRoce = 0; private borra = new Desenfoque(); private viento: Viento; private escape = new FuegoEscape(); borroso = true; /** Sin sonido ni vibración: carrera de fondo del menú. */ mudo = false; fantVisible = false; private fy = 0; private fp = 0; private nf = 0;
   constructor(private r: WebGLRenderer, public c: Carrera, private q: Nivel, private setupFant?: Setup) { this.noche = c.cfg.track.id !== 'puente'; this.luces = new LucesCoche(this.noche ? 'noche' : 'atardecer'); this.fx = new Efectos(this.noche); this.fx.ojo = this.cam.cam.quaternion; this.viento = new Viento(this.noche); }
 
+  /** Cómo está la noche: solo dibujo. */ clima: Clima = 'luna'; private agua = new Lluvia(900);
   async prepara(prog: (p: number) => void) {
     await Promise.all([...this.c.corredores.map((x) => cargaCoche(x.setup, x === this.c.yo && this.q > 0)), this.setupFant ? cargaCoche(this.setupFant, false) : null]);
     this.traf = new TraficoModel(await cargaTrafico(), this.noche); const tr = this.c.cfg.track, cede = () => new Promise<void>((ok) => setTimeout(ok));
     if (tr instanceof CityTrack) {
-      if (!ciudadCache) { await cargaUrbano(); const es = new CityScene(tr, true); for (const p of es.construye()) { prog(p * 0.72); await cede(); } for (const p of es.precalienta(this.r)) { prog(0.72 + p * 0.14); await cede(); } ciudadCache = { tr, es }; } else { ciudadCache.es.cambia(tr); }
+      if (!ciudadCache) { await cargaUrbano(); const es = new CityScene(tr, true); for (const p of es.construye()) { prog(p * 0.72); await cede(); } for (const p of es.precalienta(this.r)) { prog(0.72 + p * 0.14); await cede(); } ciudadCache = { tr, es }; } else { ciudadCache.es.cambia(tr); } ciudadCache.es.niebla(this.clima);
       ciudadCache.tr = tr; this.escena = ciudadCache.es; this.haceGuias();
     } else if (tr instanceof NudoTrack) {
-      if (!nudoCache) { sinPrisa = this.mudo; const o = levantaNudo(this.r); let fin = false; void o.p.then(() => { fin = true; }); while (!fin) { prog(o.v); await new Promise((ok) => setTimeout(ok, 40)); } } nudoCache!.niebla(); this.escena = nudoCache!;
-    } else this.escena = new BridgeScene(tr as BridgeTrack);
-    prog(0.87); await cede(); this.scene.environment = entorno(this.r, this.noche ? 'noche' : 'atardecer'); this.scene.environmentIntensity = this.noche ? 0.95 : 0.75; if (this.noche) { reflejo.uCielo.value.set(0.3, 0.24, 0.5); reflejo.uSuelo.value.set(0.05, 0.035, 0.07); } else { reflejo.uCielo.value.set(0.85, 0.42, 0.5); reflejo.uSuelo.value.set(0.16, 0.09, 0.1); } this.scene.add(this.escena.group, this.luces, this.fx.group, this.viento.malla, this.escape.malla, this.traf.group, this.puerta, this.haceSalida());
+      if (!nudoCache) { sinPrisa = this.mudo; const o = levantaNudo(this.r); let fin = false; void o.p.then(() => { fin = true; }); while (!fin) { prog(o.v); await new Promise((ok) => setTimeout(ok, 40)); } } nudoCache!.niebla(this.clima); this.escena = nudoCache!;
+    } else { sinClima(); this.escena = new BridgeScene(tr as BridgeTrack); }
+    prog(0.87); await cede(); this.scene.environment = entorno(this.r, this.noche ? 'noche' : 'atardecer'); this.scene.environmentIntensity = this.noche ? 0.95 : 0.75; if (this.noche) { reflejo.uCielo.value.set(0.3, 0.24, 0.5); reflejo.uSuelo.value.set(0.05, 0.035, 0.07); } else { reflejo.uCielo.value.set(0.85, 0.42, 0.5); reflejo.uSuelo.value.set(0.16, 0.09, 0.1); } this.scene.add(this.escena.group, this.luces, this.fx.group, this.viento.malla, this.agua.malla, this.escape.malla, this.traf.group, this.puerta, this.haceSalida());
     for (const x of this.c.corredores) { const m = new CarModel(x.setup, x !== this.c.yo || this.q === 0); m.setNoche(this.noche ? 1 : 0); if (!this.noche) m.sombra(0, -1.6, 1.45); this.autos.push(m); this.pinturas.push(m.colorPintura); this.scene.add(m.root); await cede(); }
     if (this.c.cfg.fantasma) { this.fant = new CarModel(this.setupFant ?? this.c.cfg.jugador.setup, true); this.fant.setNoche(0); this.fant.fantasma(); this.scene.add(this.fant.root); }
     prog(0.94); if (this.escena instanceof CityScene) this.scene.add(this.escena.muestraTrozo()); this.hacePuertas(); this.calidad(this.q); const y = this.c.yo.sim; this.escena.update(y.x, y.y, y.z, (this.s0 + this.c.yo.avance), true); this.frame(0, true); await cede(); if (this.r.getContext().getExtension('KHR_parallel_shader_compile')) await this.r.compileAsync(this.scene, this.cam.cam); else this.r.compile(this.scene, this.cam.cam);
@@ -84,7 +86,7 @@ export class RaceView {
     }); this.escape.termina(this.cam.cam.position);
     const O = this.centro; this.traf.update(c.trafico.v, O.x, O.z, [330, 470, 620][this.q], this.escena instanceof CityScene ? this.escena.parados : undefined);
     if (this.fant && c.cfg.fantasma) { const g = enFantasma(c.cfg.fantasma, Math.max(0, c.t)); this.fant.root.visible = this.fantVisible = !g.fin && c.estado !== 'fin'; this.fant.root.position.set(g.x, g.y, g.z); this.fant.root.rotation.y = g.yaw; if (dt > 0) { const vy = Math.max(-9, Math.min(9, (g.y - this.fy) / dt)); this.fp += (Math.max(-0.24, Math.min(0.24, -Math.atan2(vy, Math.max(9, g.v)))) - this.fp) * (1 - Math.exp(-7 * dt)); } this.fy = g.y; this.fant.update(dt, g.v, 0, [false, false, false, false], 0, this.fp, 0, { roll: 0, pitch: this.fp, y: 0, cae: CERO }); }
-    if (this.nf % 6 === 0 && !this.mudo) audio.fuego(yo.dano.fuego || yo.dano.muerto ? 1 : 0); this.puertas(); this.cam.sigue(yo, dt, this.pose); this.escena.update(O.x, this.foco ? O.y : py, O.z, this.s0 + c.corredores[this.foco].avance, fuerza); if (!(this.nf++ % 4) || fuerza) this.iluminar(fuerza ? 0 : dt * 4); this.fx.update(dt, this.cam.cam.position); this.viento.update(this.cam.cam.position, yo.vx, yo.vz, py);
+    if (this.nf % 6 === 0 && !this.mudo) audio.fuego(yo.dano.fuego || yo.dano.muerto ? 1 : 0); this.puertas(); this.cam.sigue(yo, dt, this.pose); this.escena.update(O.x, this.foco ? O.y : py, O.z, this.s0 + c.corredores[this.foco].avance, fuerza); if (!(this.nf++ % 4) || fuerza) this.iluminar(fuerza ? 0 : dt * 4); this.fx.update(dt, this.cam.cam.position); this.viento.update(this.cam.cam.position, yo.vx, yo.vz, py); env.uTime.value = (env.uTime.value + dt) % 3600; this.agua.update(this.centro === this.pose ? yo.vx : 0, this.centro === this.pose ? yo.vz : 0, [300, 560, 900][this.q]);
     this.tRoce -= dt;
   }
   /** Dibuja el cuadro y, si va rápido, el desenfoque encima. */

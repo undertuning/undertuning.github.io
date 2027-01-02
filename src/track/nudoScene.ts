@@ -10,6 +10,7 @@ import { Capas, fachada, halo, NEON } from './facade';
 import { caminoNudo, cercaOtra, cruces, muebles, NUDO, pared, PITS_NUDO } from './nudoLayout';
 import { NudoTrack } from './nudoTrack';
 import { bolardo, cerezo, conteinerMar, contenedor, torii } from './props';
+import { aplicaClima, LUNA, TONO, type Clima } from './clima';
 import { Cielo } from './sky';
 import type { Camino } from './types';
 import { FICHA, hayUrbano, Urbano, type Pieza } from './urbano';
@@ -20,10 +21,11 @@ interface Celda { fac: MeshBuilder; prop: MeshBuilder; piso: MeshBuilder; halo: 
 /** Escenario de El Nudo: todo se levanta a partir del trazo, así que calle, pared y dibujo siempre coinciden. */
 export class NudoScene implements Escena3D {
   group = new Group(); luces = new Luces((nx, ny, nz, _y, o) => ambiente(nx, ny, nz, 2, o)); vista = 185; espejoOn = true; radioEspejo = 125;
-  private cielo = new Cielo('noche', new Vector3(0, 0, 1)); private celdas: { g: Group; x: number; z: number; e: Mesh | null }[] = []; private mats: ShaderMaterial[] = []; private M = new Map<string, Celda>();
+  private cielo = new Cielo('noche', LUNA, TONO.luna); private celdas: { g: Group; x: number; z: number; e: Mesh | null }[] = []; private mats: ShaderMaterial[] = []; private M = new Map<string, Celda>();
   urb = new Urbano(); private postes: { s: number; lado: number; p: V3; yaw: number }[] = [];
   constructor() { this.niebla(); this.group.add(this.cielo, this.urb.group); }
-  niebla() { env.uFogA.value.set(0.19, 0.12, 0.27); env.uFogB.value.set(0.22, 0.13, 0.29); env.uFog.value.set(55, 250, 0.94); env.uSun.value.set(0, 0.2, 1); }
+  clima: Clima = 'luna'; /** Aplica el clima y cambia el cielo si hace falta. */
+  niebla(c: Clima = this.clima) { if (c !== this.clima) { this.cielo.suelta(); this.group.remove(this.cielo); this.cielo = new Cielo('noche', LUNA, TONO[c]); this.group.add(this.cielo); this.clima = c; } aplicaClima(c); }
   private cel(x: number, z: number) { const k = `${Math.floor(x / C)},${Math.floor(z / C)}`; let c = this.M.get(k); if (!c) this.M.set(k, (c = { fac: new MeshBuilder(), prop: new MeshBuilder(), piso: new MeshBuilder(), halo: new MeshBuilder(), cono: new MeshBuilder() })); return c; }
 
   /** Punto a s metros y d a la derecha, sobre la superficie; `sube` en metros. */
@@ -70,7 +72,7 @@ export class NudoScene implements Escena3D {
     let n = 0; const ult: Pieza[] = [];
     /** Un edificio de Tripo que quepa aquí sin meterse a otra calle ni repetir a sus vecinos. */
     const elige = (s: number, e: number): Pieza | null => {
-      if (!hayUrbano() || r() > 0.74) return null; const ind = s > 1240 && s < 1700, O: Pieza[] = ind ? ['taller', 'parking', 'deptos', 'taller'] : s > 2000 ? ['ramen', 'izakaya', 'karaoke', 'konbini', 'taller', 'ramen', 'izakaya'] : ['karaoke', 'konbini', 'deptos', 'ramen', 'parking', 'izakaya', 'karaoke'];
+      if (!hayUrbano() || r() > 0.74) return null; const ind = s > 1240 && s < 1700, O: Pieza[] = ind ? ['taller', 'parking', 'deptos', 'taller', 'oficinas'] : s > 2000 ? ['ramen', 'izakaya', 'karaoke', 'konbini', 'taller', 'juegos', 'ramen', 'izakaya'] : ['karaoke', 'konbini', 'deptos', 'ramen', 'parking', 'izakaya', 'oficinas', 'juegos'];
       for (let k = 0; k < 5; k++) { const id = O[Math.floor(r() * O.length)], w = FICHA[id].w + 0.35; if (ult.includes(id) || s + w > c.largo - 4) continue; const a = c.en(s), b = c.en(s + w), m = c.en(s + w / 2, e * (NUDO.CALLE + 4)), q = c.en(s + w / 2, e * (NUDO.CALLE + 9)); if (a.y < 0.04 && b.y < 0.04 && Math.abs(c.curva(s + w / 2)) * w < 0.16 && cercaOtra(m.x, m.z, s + w / 2, 85) > 23.5 && cercaOtra(q.x, q.z, s + w / 2, 85) > 19) return id; } return null;
     };
     for (const e of [1, -1] as const) {
@@ -88,8 +90,8 @@ export class NudoScene implements Escena3D {
   }
   private farola(x: number, y: number, z: number, dx: number, dz: number, H = 7, poste = true) {
     const c = this.cel(x, z), b = c.prop, K = hex(0x5c5468); if (poste) { b.cyl(x, y, z, 0.24, 0.19, 0.7, 6, K); b.bar([x, y + 0.6, z], [x, y + H - 0.6, z], 0.24, K, 0, 0.18, 6); } b.bar([x, y + H - 0.6, z], [x + dx * 0.9, y + H + 0.05, z + dz * 0.9], 0.15, K); b.bar([x + dx * 0.9, y + H + 0.05, z + dz * 0.9], [x + dx * 2.1, y + H + 0.15, z + dz * 2.1], 0.13, K);
-    const lx = x + dx * 2.4, lz = z + dz * 2.4, ly = y + H + 0.12, W: RGB = [0.62, 0.45, 0.24]; b.place(lx, ly, lz, Math.atan2(dx, dz)); b.box(0, 0, 0, 0.42, 0.17, 0.95, K); b.box(0, -0.1, 0, 0.32, 0.06, 0.78, [1, 0.93, 0.68], L.EMIS); b.reset(); halo(c.halo, lx, ly - 0.15, lz, 1.3, W); c.halo.quad([lx, ly - 1.4, lz + 1.3], [lx, ly - 1.4, lz - 1.3], [lx, ly + 1.1, lz - 1.3], [lx, ly + 1.1, lz + 1.3], W, L.EMIS);
-    for (const [a, d] of [[1, 0], [0, 1]]) c.cono.quad([lx - a * 2.6, ly - 6.9, lz - d * 2.6], [lx + a * 2.6, ly - 6.9, lz + d * 2.6], [lx + a * 2.6, ly, lz + d * 2.6], [lx - a * 2.6, ly, lz - d * 2.6], [0.15, 0.1, 0.055], L.EMIS); this.luces.pon(lx, ly - 0.9, lz, [1, 0.74, 0.46], 1.3, 15);
+    const lx = x + dx * 2.4, lz = z + dz * 2.4, ly = y + H + 0.12, W: RGB = [0.95, 0.66, 0.34]; b.place(lx, ly, lz, Math.atan2(dx, dz)); b.box(0, 0, 0, 0.42, 0.17, 0.95, K); b.box(0, -0.1, 0, 0.32, 0.06, 0.78, [1, 0.93, 0.68], L.EMIS); b.reset(); halo(c.halo, lx, ly - 0.12, lz, 2.1, W); c.halo.quad([lx, ly - 2.2, lz + 2.1], [lx, ly - 2.2, lz - 2.1], [lx, ly + 2, lz - 2.1], [lx, ly + 2, lz + 2.1], W, L.EMIS);
+    for (const [a, d] of [[1, 0], [0, 1]]) c.cono.quad([lx - a * 3.9, ly - 6.9, lz - d * 3.9], [lx + a * 3.9, ly - 6.9, lz + d * 3.9], [lx + a * 3.9, ly, lz + d * 3.9], [lx - a * 3.9, ly, lz - d * 3.9], [0.3, 0.2, 0.105], L.EMIS); this.luces.pon(lx, ly - 0.9, lz, [1, 0.74, 0.44], 2.0, 17);
   }
   private adornos(c: Camino, r: () => number) {
     for (const m of muebles()) { const nx = Math.cos(m.yaw) * m.lado, nz = -Math.sin(m.yaw) * m.lado, y = m.y + (m.y < 0.5 ? 0.15 + NudoTrack.peralte(c.curva(m.s)) * m.lado * 9.2 : 0); const T = hayUrbano() && m.y < 0.5, mira = Math.atan2(nx, nz), tri = (id: Pieza, yaw: number) => this.urb.pon(id, new Matrix4().makeRotationY(yaw).setPosition(m.x, y, m.z), this.luces, this.cel(m.x, m.z).halo, m.v);
@@ -124,7 +126,7 @@ export class NudoScene implements Escena3D {
   private torres() {
     const T = new MeshBuilder(), h0 = mulberry32(31), c = caminoNudo(); let n = 0, it = 0; const mx = (Math.min(...c.X) + Math.max(...c.X)) / 2, mz = (Math.min(...c.Z) + Math.max(...c.Z)) / 2;
     while (n < 96 && it++ < 2500) { const a = h0() * 6.283, R = 60 + Math.sqrt(h0()) * 640, x = mx + Math.sin(a) * R, z = mz + Math.cos(a) * R, w = range(h0, 9, 15), h = range(h0, 24, 66); if (cercaOtra(x, z, 1e9, 1) < 44 + w) continue; n++; const K = hex([0x3a3358, 0x2f2c50, 0x443a5c][n % 3]); T.box(x, h / 2 - 0.2, z, w * 2, h, w * 2, K, L.PLAIN, { noBottom: true }); T.box(x, h + 1.2, z, w * 0.9, 2.8, w * 0.9, mul(K, 0.8));
-      for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (let y = 6; y < h - 3; y += 4.2) for (let k = -2; k <= 2; k++) if (h0() < 0.24) { const u = k * w * 0.36, f = w + 0.06, tx = nz, tz = -nx, cx = x + nx * f + tx * u, cz = z + nz * f + tz * u, q = 1.35, col: RGB = h0() < 0.85 ? [1, 0.85, 0.55] : [0.65, 0.8, 1]; T.quad([cx - tx * q, y, cz - tz * q], [cx + tx * q, y, cz + tz * q], [cx + tx * q, y + 1.7, cz + tz * q], [cx - tx * q, y + 1.7, cz - tz * q], mul(col, 0.6 + h0() * 0.35), L.EMIS); }
+      for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (let y = 6; y < h - 3; y += 4.2) for (let k = -2; k <= 2; k++) if (h0() < 0.34) { const u = k * w * 0.36, f = w + 0.06, tx = nz, tz = -nx, cx = x + nx * f + tx * u, cz = z + nz * f + tz * u, q = 1.35, col: RGB = h0() < 0.85 ? [1, 0.85, 0.55] : [0.65, 0.8, 1]; T.quad([cx - tx * q, y, cz - tz * q], [cx + tx * q, y, cz + tz * q], [cx + tx * q, y + 1.7, cz + tz * q], [cx - tx * q, y + 1.7, cz - tz * q], mul(col, 0.6 + h0() * 0.35), L.EMIS); }
       if (h0() < 0.3) T.box(x, h - 3, z + w + 0.2, w * 1.2, 0.5, 0.2, NEON[n % 6], L.EMIS); }
     T.bake((_x, y, _z, a, b, q, o) => { ambiente(a, b, q, 9, o); const k = Math.max(0, 1 - y / 40) * 0.25; o[0] += k * 0.5; o[1] += k * 0.2; o[2] += k * 0.45; }); return T;
   }

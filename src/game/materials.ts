@@ -10,6 +10,7 @@ export const env = {
   uFog: { value: new Vector3(60, 420, 1) }, // inicio, fin, máximo
   uSun: { value: new Vector3(0, 0.05, 1) },
   uTime: { value: 0 },
+  uLunaD: { value: new Vector3(-0.4, 0.55, 0.62).normalize() }, uLunaC: { value: new Vector3() }, uAmb: { value: new Vector3() }, uLluvia: { value: 0 }, // luz de luna: de dónde viene y su color; luz que se suma a todo y qué tanto llueve
   uLuz: { value: new Vector4(0, -99, 0, 1) }, uLuzC: { value: new Vector3() }, // la lumbre: posición, alcance y color
 };
 /** Una sola luz de fuego en escena: la del escape, la del motor en llamas o la de una explosión; gana la más fuerte. */
@@ -57,10 +58,11 @@ export function worldMaterial(mirror = false, dim = 1, dobla = false): ShaderMat
         vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: /* glsl */ `
-      in vec3 vC; in vec3 vUv; in vec3 vW; out vec4 o; uniform sampler2DArray uTex; uniform float uDim;
+      in vec3 vC; in vec3 vUv; in vec3 vW; out vec4 o; uniform sampler2DArray uTex; uniform float uDim; uniform vec3 uAmb;
       ${FOG_GLSL}${LUMBRE_GLSL}
       void main(){
         vec3 c = vC;
+        if (vUv.z < 8.5) c += uAmb * (0.25 + 1.5 * vC);
         if (vUv.z < 14.5) {
           vec4 t = texture(uTex, vUv);
           if (t.a < 0.38) discard;
@@ -85,14 +87,14 @@ export function groundMaterial(o: { wet?: boolean; lines?: 'bridge' | 'none'; ti
       in vec3 color; in vec4 uvl; out vec3 vC; out vec4 vUv; out vec3 vW; ${o.lines === 'bridge' ? DOBLA : ''}
       void main(){ vC = color; vUv = uvl; vec4 w = ${o.lines === 'bridge' ? 'dobla(position)' : 'modelMatrix * vec4(position,1.0)'}; vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `
-      in vec3 vC; in vec4 vUv; in vec3 vW; out vec4 o; uniform sampler2D uTex; uniform float uWet; uniform vec3 uTint;
+      in vec3 vC; in vec4 vUv; in vec3 vW; out vec4 o; uniform sampler2D uTex; uniform float uWet, uLluvia, uTime; uniform vec3 uTint, uAmb, uLunaC;
       ${FOG_GLSL}${LUMBRE_GLSL}
       float line(float x, float w){ float f = fwidth(x); return 1.0 - smoothstep(w - f, w + f, abs(x)); }
       void main(){
         vec3 T = texture(uTex, vW.xz / 21.0).rgb;
         float g = texture(uTex, vW.zx / 6.3).g;
         float g2 = texture(uTex, vW.xz / 1.9).g;
-        vec3 c = vC * uTint * (0.40 + 0.42 * T.g + 0.36 * g + 0.46 * g2);
+        vec3 c = (vC + uAmb * 0.8) * uTint * (0.40 + 0.42 * T.g + 0.36 * g + 0.46 * g2);
         c *= 1.0 - 0.42 * T.b;
         ${o.lines === 'bridge' ? /* glsl */ `
         // uv.x = distancia lateral d, uv.y = avance s
@@ -119,10 +121,13 @@ export function groundMaterial(o: { wet?: boolean; lines?: 'bridge' | 'none'; ti
           c = mix(c, vec3(0.80, 0.77, 0.80) * (0.35 + 1.1 * vC), mk * (0.5 + 0.6 * g) * 0.8);
         }
         vec3 lu = lumbre(vW); c += (c * 2.6 + 0.16 * (0.4 + g2)) * lu;
-        float p = smoothstep(0.32, 0.62, T.r + (g - 0.5) * 0.25);
+        float p = smoothstep(0.32 - 0.16 * uLluvia, 0.62 - 0.24 * uLluvia, T.r + (g - 0.5) * 0.25);
         vec3 V = normalize(vW - cameraPosition); float fr = pow(1.0 - abs(V.y), 3.0);
         c *= 1.0 - 0.5 * p; c += vC * vC * smoothstep(0.56, 0.72, g2) * (1.0 - p) * fr * 0.9;
-        float a = mix(0.955 - 0.2 * fr * (0.5 + g), 0.5 - 0.22 * fr, p); a = max(a, min(1.0, max(lu.r, max(lu.g, lu.b)) * 1.2));
+        float lm = length(vW.xz - cameraPosition.xz); vec3 R = reflect(V, normalize(vec3((g2 - 0.5) * 0.10 * (1.0 - 0.7 * p) + sin(vW.z * 1.7 + uTime * 1.1) * 0.012, 1.0, (g - 0.5) * 0.09 * (1.0 - 0.7 * p)))); // la luna deja su estela en lo mojado
+        float es = max(dot(R, normalize(uSun)), 0.0); c += uLunaC * (pow(es, 260.0) * (1.2 + 4.5 * p) + pow(es, 26.0) * (0.25 + 0.5 * p)) * smoothstep(1.0, 9.0, lm);
+        if (uLluvia > 0.0 && lm < 26.0) { float an = 0.0; for (int k = 0; k < 2; k++) { vec2 q = vW.xz * (1.25 + float(k) * 0.8) + float(k) * 7.3, id = floor(q), f = fract(q) - 0.5; float h1 = fract(sin(dot(id, vec2(127.1, 311.7))) * 43758.5), h2 = fract(h1 * 91.7), tt = fract(uTime * 1.5 + h1); f -= (vec2(h1, h2) - 0.5) * 0.45; an += (1.0 - tt) * smoothstep(0.045, 0.0, abs(length(f) - tt * 0.3)); } c += vec3(0.30, 0.31, 0.46) * an * (0.25 + 0.75 * p) * (1.0 - smoothstep(12.0, 26.0, lm)) * (0.35 + vC.r + vC.b); }
+        float a = mix(0.955 - 0.2 * fr * (0.5 + g), 0.8 - 0.56 * fr, p); a -= 0.12 * uLluvia * fr * (1.0 - p); a = max(a, min(1.0, max(lu.r, max(lu.g, lu.b)) * 1.2));
         o = vec4(fogged(c, vW), a);` : 'c += (c * 1.3 + 0.12) * lumbre(vW); o = vec4(fogged(c, vW), 1.0);'}
       }`,
   });

@@ -88,10 +88,10 @@ node tools/miniaturas.mjs defensas                                              
 
 Para otro coche: medir con `tools/banco/orto2.html`, agregar su línea en `corte.mjs` y su id en `CORTADOS` (`src/car/partes.ts`).
 
-## Ciudad (0.10.0)
+## Ciudad (0.11.0)
 
-```
-node tools/piezas/ciudad.mjs carpeta-con-glb            # public/ciudad: modelos, texturas, retratos y fichas
-```
+Los edificios y el mobiliario ya no vienen de Tripo: se arman con `tools/piezas/barrio.mjs` (geometría recta y texturas en vector). Necesita los TTF de Dela Gothic One (licencia OFL) y `opentype.js`:
 
-Para otro edificio: agregar su línea en `A` (ancho en metros, triángulos y qué partes brillan), su nombre en `EDIFICIOS` y sus luces en `DA` (`src/track/urbano.ts`), y ponerlo en las listas de `nudoScene.ts` y `cityScene.ts`. El frente del modelo debe mirar a +X, como lo entrega Tripo.
+    DELA=<carpeta con los .ttf> node tools/piezas/barrio.mjs
+
+Para otro edificio: agregar su entrada en `A` (medidas, colores de muro, hoja de texturas, malla y luces) y su nombre en `Pieza` y `EDIFICIOS` (`src/track/urbano.ts`).

@@ -1,5 +1,6 @@
 import './ui/style.css';
 import { App } from './ui/app';
+import { cargaCoche } from './car/carga';
 import { Bot } from './modes/bot';
 import { Damage } from './car/damage';
 import { entrada } from './ui/entrada';
@@ -14,6 +15,6 @@ void entrada(ui).then((como) => {
   }
   void app.arranca(como === 'tocado');
   // Gancho de pruebas automáticas (tools/verificar.mjs): solo existe con ?prueba=1.
-  if (new URLSearchParams(location.search).has('prueba')) (window as never as { __ut: unknown }).__ut = Object.assign(app, { claseBot: Bot, claseDano: Damage });
+  if (new URLSearchParams(location.search).has('prueba')) (window as never as { __ut: unknown }).__ut = Object.assign(app, { claseBot: Bot, claseDano: Damage, cargaCoche });
 });
 if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });

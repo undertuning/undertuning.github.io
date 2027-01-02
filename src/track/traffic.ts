@@ -14,7 +14,7 @@ export interface Veh {
 export const MEDIDAS: [number, number, number][] = [[2.05, 0.84, 0.62], [1.68, 0.78, 0.54], [2.3, 0.88, 0.66], [2.34, 0.9, 0.68], [3.1, 1.02, 0.74]];
 const LEJOS = 640, ATRAS = 140; // más allá nadie alcanza a verlo
 const TMP = { x: 0, y: 0, z: 0, yaw: 0, k: 0 };
-const COLORES = [0x8d8a92, 0xb9b3b5, 0x5b5762, 0x7a6f72, 0x9c9490, 0x4b4954, 0x86756a, 0x6d7484, 0xa39a86];
+const COLORES = [0x8d8a92, 0xb9b3b5, 0x5b5762, 0x7a6f72, 0x9c9490, 0x4b4954, 0x86756a, 0x6d7484, 0xa39a86, 0xd8d4d0, 0x8a2f34, 0x2f4a78, 0xc79a3a, 0x3f6a5c];
 
 /**
  * Tráfico civil determinista. Reglas de juego limpio: velocidad constante por sentido,

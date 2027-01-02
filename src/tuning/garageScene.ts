@@ -9,6 +9,7 @@ import { piezaDe } from './setup';
 import { Luces } from '../track/bakedLights';
 import { fachada } from '../track/facade';
 import { cajaMadera } from '../track/props';
+import { sinClima } from '../track/clima';
 import { Cielo } from '../track/sky';
 import type { Setup } from './setup';
 
@@ -16,6 +17,7 @@ import type { Setup } from './setup';
 export class GarageScene {
   group = new Group(); auto: CarModel; giro = new Group(); private espejo = new Group(); luces: Luces; private mats: ShaderMaterial[] = []; vel = 0.22; pausa = 0; private fuego = new FuegoEscape(); private kf = 0; private cf = new Color();
   constructor(setup: Setup) {
+    sinClima();
     env.uFogA.value.set(0.15, 0.1, 0.24); env.uFogB.value.set(0.15, 0.1, 0.24); env.uFog.value.set(30, 90, 0.9); env.uSun.value.set(0, 0.2, 1);
     this.group.add(new Cielo('noche', new Vector3(0, 0, 1))); const luz = (this.luces = new Luces((nx, ny, nz, _y, o) => { const u = ny * 0.5 + 0.5; o[0] = 0.17 + 0.08 * u + nx * 0.02; o[1] = 0.13 + 0.08 * u; o[2] = 0.24 + 0.16 * u + nz * 0.02; }));
     const fac = new MeshBuilder(), hl = new MeshBuilder(), w = new MeshBuilder(), g = new MeshBuilder(), r = mulberry32(2025), S = 10.5;
