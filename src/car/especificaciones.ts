@@ -2,7 +2,7 @@ import type { Track } from '../track/types';
 import { CAR, CarSim, INPUT0, type Especificacion } from './physics';
 
 /**
- * Carácter de cada coche. Todos son gratis y están equilibrados: lo que uno gana en punta lo pierde en curva
+ * Carácter de cada coche. Están equilibrados: lo que uno gana en punta lo pierde en curva
  * (tests/especificaciones.test.ts vigila que ninguno se escape). Ninguna pieza ni pack toca estos números.
  * Factores sobre el coche base: vmax, aceleración, frenos, agarre y facilidad para cruzarlo.
  */
@@ -15,6 +15,7 @@ export const ESPECIFICACIONES: Record<string, Especificacion & { tipo: string }>
   auto_shogun_evo: { tipo: 'Rally: sale disparado', vmax: 0.985, acel: 1.1, freno: 1.02, agarre: 1.02, derrape: 0.85 },
   auto_bufalo_69: { tipo: 'Músculo: mucha fuerza, poco freno', vmax: 1.005, acel: 1.09, freno: 0.89, agarre: 0.96, derrape: 1.25 },
   auto_cometa_67: { tipo: 'La punta más alta', vmax: 1.025, acel: 0.97, freno: 0.92, agarre: 0.965, derrape: 1.1 },
+  auto_raijin_x: { tipo: 'Cupé japonés, parejo en todo', vmax: 1.008, acel: 1, freno: 1, agarre: 1, derrape: 1.2 },
   body_kitsune: { tipo: 'Base neutra para armar a tu gusto', vmax: 1, acel: 1, freno: 1, agarre: 1, derrape: 1 },
   body_torii: { tipo: 'Cuadrado y firme', vmax: 1.005, acel: 0.98, freno: 1.05, agarre: 1.005, derrape: 0.85 },
 };

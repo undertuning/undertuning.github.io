@@ -10,5 +10,9 @@ export function registra(r: Racha, hoy: string): Racha {
 }
 /** Racha que se muestra: 0 si ya se perdió. */
 export const vigente = (r: Racha, hoy: string) => (r.ultimo && diasEntre(r.ultimo, hoy) <= 1 && diasEntre(r.ultimo, hoy) >= 0 ? r.dias : 0);
+/** Largo del recorrido de premios: el último día da un coche. */
+export const META_RACHA = 15;
+/** Cuántos días seguidos faltan para llegar a uno, contando desde la racha de hoy. */
+export const faltan = (r: Racha, hoy: string, dia: number) => (r.mejor >= dia ? 0 : Math.max(0, dia - vigente(r, hoy)));
 /** Las piezas de racha se ganan con la mejor racha: no se pierden. */
 export const desbloqueada = (r: Racha, dias: number) => r.mejor >= dias;

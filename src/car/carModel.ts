@@ -9,7 +9,7 @@ import { Setup, modeloDe, piezaDe } from '../tuning/setup';
 import type { Slot } from '../tuning/catalog';
 import { BODIES, TRACK_X, WHEEL_R, WHEEL_Y, WHEEL_Z } from './bodySpec';
 import { BodyGrid, buildShell, mkOut, SHAPES } from './shapes';
-import { CORTADOS, type Defensa, formaDefensa, geoParte, type Parte, parteDe } from './partes';
+import { CORTADOS, type Defensa, faldonDe, formaDefensa, formaFaldon, geoParte, type Parte, parteDe } from './partes';
 import { esRin3D, fondoRin, radioForma, ruedaRin } from './rines';
 import { carMaterial, CarUniforms, ModeloUniforms } from './carMaterial';
 import { geoCuerpo, modelo, Modelo, ESCAPES, RINES, radioRin, ruedaFabrica } from './modelos';
@@ -24,7 +24,7 @@ import type { Boca } from '../game/escape';
 const ACABADO: Record<string, [number, number, number]> = { brillante: [0.25, 0.3, 0], metalizado: [0.62, 0.34, 0], mate: [0.1, 0.78, 0], perla: [0.45, 0.28, 0.85] };
 const E = new Euler(), Q = new Quaternion(), QC = new Quaternion(), V = new Vector3(), M0 = new Matrix4(), M1 = new Matrix4(), M2 = new Matrix4();
 /** Qué tan adentro va el freno en los rines de fábrica, para quedar detrás de los rayos. */
-const FONDO: Record<string, number> = { ronin_s: -0.05, bufalo_69: -0.03, kuro_gt: -0.055, sakura_r: -0.015, kaiju_gt: -0.05, kitsune_h: -0.05, shogun_evo: -0.045, cometa_67: -0.025 };
+const FONDO: Record<string, number> = { ronin_s: -0.05, bufalo_69: -0.03, kuro_gt: -0.055, sakura_r: -0.015, kaiju_gt: -0.05, kitsune_h: -0.05, shogun_evo: -0.045, cometa_67: -0.025, raijin_x: -0.05 };
 /** Lo más que gira el dibujo de la llanta, en rad/s: más rápido, la pantalla la mostraría quieta o en reversa. */
 const GIRO_MAX = 26;
 /** Cara exterior y radio del rin, medidos en la propia malla: ahí va el disco borroso. */
@@ -71,7 +71,7 @@ export class CarModel {
   anclas: Partial<Record<Slot, Object3D>> = {};
   /** Las 4 ruedas en un solo dibujo; cada una con su giro y su dirección. */
   private ruedas!: InstancedMesh; private rx = [TRACK_X, TRACK_X]; private rz: number[] = WHEEL_Z; private ry = WHEEL_Y; private rs = [1, 1]; private ruedasT: InstancedMesh | null = null; private cuerpo: Mesh | null = null; private mod: Modelo | undefined; private nivel = -1;
-  private def: Deformable[] = []; private disco!: InstancedMesh; private caraR: [number, number][] = []; private cerca = true;
+  private def: Deformable[] = []; private disco!: InstancedMesh; private caraR: [number, number][] = []; private cerca = true; private nr = -1;
   private lights!: Mesh; private lightCol!: Float32Array;
   private glow!: Mesh; private beam!: Mesh; private shadow!: Mesh; private pisa!: Mesh;
   private u: CarUniforms; private mu: ModeloUniforms; private mat: Material; private matM: Material; private matR: Material; private matF: Material; private matD: MeshLambertMaterial; private matC: MeshLambertMaterial; private disF!: InstancedMesh; private pin!: InstancedMesh; private rr = [0.24, 0.24]; private xf = [0, 0]; private haceR: ((lod: number) => [BufferGeometry, BufferGeometry | null]) | null = null; private glassMat: MeshStandardMaterial;
@@ -120,9 +120,9 @@ export class CarModel {
     };
     if (mod) {
       this.mu.uMapa.value = mod.color; this.mu.uMasc.value = mod.masc; this.cuerpo = new Mesh(geoCuerpo(mod), this.matM); this.cuerpo.name = 'carroceria'; this.body.add(this.cuerpo); this.track(this.cuerpo); this.nivel = -1; this.partes = [];
-      if (CORTADOS.has(mod.id)) for (const k of ['defensaDelantera', 'defensaTrasera'] as Defensa[]) {
-        const p = parteDe(mod.id, k, formaDefensa(s, k)); if (!p) continue; const mu: ModeloUniforms | null = p.color ? { ...this.mu, uMapa: { value: p.color }, uMasc: { value: p.masc! }, uFabrica: { value: 0 }, uLumRef: { value: p.ref }, uFA: { value: v4() }, uFB: { value: v4() }, uFT: { value: v4() }, uFZ: { value: v4([99, -99, 1, 1]) }, uPD: { value: VACIO }, uPT: { value: VACIO }, uFranjaC: { value: v4() } } : null, mt = mu ? carMaterial(this.u, this.ligero, mu) : this.matM; if (mu) this.own.push(mt);
-        const m = new Mesh(geoParte(p), mt); m.name = k; this.body.add(m); this.track(m); this.pieces[k] = m; this.partes.push({ malla: m, p, mu });
+      if (CORTADOS.has(mod.id)) for (const k of ['defensaDelantera', 'defensaTrasera', 'faldones'] as const) {
+        const fa = formaFaldon(s), p = k === 'faldones' ? fa && faldonDe(mod.id, fa) : parteDe(mod.id, k, formaDefensa(s, k)); if (!p) continue; const mu: ModeloUniforms | null = p.color ? { ...this.mu, uMapa: { value: p.color }, uMasc: { value: p.masc! }, uFabrica: { value: 0 }, uLumRef: { value: p.ref }, uFA: { value: v4() }, uFB: { value: v4() }, uFT: { value: v4() }, uFZ: { value: v4([99, -99, 1, 1]) }, uPD: { value: VACIO }, uPT: { value: VACIO }, uFranjaC: { value: v4() } } : null, mt = mu ? carMaterial(this.u, this.ligero, mu) : this.matM; if (mu) this.own.push(mt);
+        const m = new Mesh(geoParte(p), mt); m.name = k; this.body.add(m); this.track(m); if (k !== 'faldones') this.pieces[k] = m; this.partes.push({ malla: m, p, mu });
       }
       this.detalle(0);
     } else {
@@ -162,8 +162,8 @@ export class CarModel {
 
     // ruedas: delantera izq/der, trasera izq/der
     const fab = !!mod && !!piezaDe(s, 'rines').fabrica; let wm = this.matR, wg: BufferGeometry, wt: BufferGeometry | null = null; this.haceR = null;
-    if (fab) { const hace = (d: number) => ruedaFabrica(mod, this.ligero ? 1 : 0, piezaDe(s, 'llantas').forma!, d); wg = hace(s.ajuste.diamD); if (s.ajuste.diamT !== s.ajuste.diamD) wt = hace(s.ajuste.diamT); wm = this.matF; } else {
-      const f0 = piezaDe(s, 'rines').forma!, forma = esRin3D(f0) ? f0 : 'seis', LL = piezaDe(s, 'llantas').forma!, A = s.ajuste; this.haceR = (lod) => [ruedaRin(forma, LL, A.diamD, lod), A.diamT !== A.diamD ? ruedaRin(forma, LL, A.diamT, lod) : null]; [wg, wt] = this.haceR(this.ligero ? 1 : 0);
+    if (fab) { const LL = piezaDe(s, 'llantas').forma!, A = s.ajuste; this.haceR = (lod) => [ruedaFabrica(mod, lod, LL, A.diamD), A.diamT !== A.diamD ? ruedaFabrica(mod, lod, LL, A.diamT) : null]; this.nr = this.ligero ? 1 : 0; [wg, wt] = this.haceR(this.nr); wm = this.matF; } else {
+      const f0 = piezaDe(s, 'rines').forma!, forma = esRin3D(f0) ? f0 : 'seis', LL = piezaDe(s, 'llantas').forma!, A = s.ajuste; this.haceR = (lod) => [ruedaRin(forma, LL, A.diamD, lod), A.diamT !== A.diamD ? ruedaRin(forma, LL, A.diamT, lod) : null]; this.nr = this.ligero ? 1 : 0; [wg, wt] = this.haceR(this.nr);
       if (tieneGLB(s.piezas.rines)) clonaGLB(s.piezas.rines, 'rines', '#fff')!.traverse((o) => { const m = o as Mesh; if (m.isMesh) { wg = m.geometry; wm = m.material as Material; } });
     }
     this.rx = F?.via ?? [TRACK_X, TRACK_X]; this.rz = F?.ejes ?? WHEEL_Z; this.ry = F?.radio ?? WHEEL_Y; this.rs = fab ? [1, 1] : [Math.min(1.12, (F?.ancho ?? 0.25) / 0.25), this.ry / WHEEL_Y];
@@ -187,8 +187,8 @@ export class CarModel {
 
   /** Abre la tapa del cofre: devuelve el recorte con su hueco para el motor. Quien lo abre, lo cierra antes de cambiar piezas. */
   cofre(): CofreAbierto | null { const m = this.cuerpo ?? (this.body.getObjectByName('carroceria') as Mesh | undefined); if (!m) return null; const c = new CofreAbierto([m], this.mod?.id, this.mod?.f.largo ?? 4.4); this.body.add(c.grupo); return c; }
-  /** Nivel de detalle del cuerpo (0 = completo). Solo cambia qué índices se dibujan: no sube nada a la GPU. */
-  detalle(n: number) { if (this.haceR && this.cerca !== n < 2) { const [a, b] = this.haceR(n < 2 ? (this.ligero ? 1 : 0) : 2); this.ruedas.geometry = a; if (this.ruedasT && b) this.ruedasT.geometry = b; } this.cerca = n < 2; if (!this.mod || !this.cuerpo || n === this.nivel) return; this.nivel = n; this.cuerpo.geometry.setDrawRange(...this.mod.niveles[Math.min(n, this.mod.niveles.length - 1)]); for (const q of this.partes) q.malla.geometry.setDrawRange(...q.p.niveles[Math.min(n, q.p.niveles.length - 1)]); }
+  /** Nivel de detalle del cuerpo (0 = completo) y de las ruedas; `lujo` = ruedas completas aunque el teléfono vaya en ligero, para las tomas de cerca. Solo cambia qué índices se dibujan: no sube nada a la GPU. */
+  detalle(n: number, lujo = false) { const nr = lujo ? 0 : n > 1 ? 2 : this.ligero ? 1 : n; if (this.haceR && this.nr !== nr) { const [a, b] = this.haceR(nr); this.ruedas.geometry = a; if (this.ruedasT && b) this.ruedasT.geometry = b; } this.nr = nr; this.cerca = n < 2; if (!this.mod || !this.cuerpo || n === this.nivel) return; this.nivel = n; this.cuerpo.geometry.setDrawRange(...this.mod.niveles[Math.min(n, this.mod.niveles.length - 1)]); for (const q of this.partes) q.malla.geometry.setDrawRange(...q.p.niveles[Math.min(n, q.p.niveles.length - 1)]); }
 
   /** 1 = noche (faros marcados), 0 = atardecer. */
   setNoche(n: number) { this.noche = n; this.beam.visible = n > 0.1; (this.beam.material as MeshBasicMaterial).opacity = 0.42 * n; }

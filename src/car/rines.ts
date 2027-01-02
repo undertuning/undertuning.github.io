@@ -40,7 +40,7 @@ const hechas = new Map<string, BufferGeometry>();
 /** Rueda completa: rin elegido y su llanta. `uvl`: z = 0 hule, 3 rin; w = 0 a 1 en el rin, 1 a 2 en la cara de la llanta. */
 export function ruedaRin(forma: string, ll: string, diam: number, lod: number): BufferGeometry {
   const m = mallaDe(forma, lod), key = `${forma}|${ll}|${diam}|${lod}|${m ? m.idx.length : 0}`; let g = hechas.get(key); if (g) return g;
-  const r = radioForma(ll, diam), P: number[] = [], N: number[] = [], C: number[] = [], U: number[] = [], I: number[] = [], R = WHEEL_R, n = [60, 30, 18][lod], pf = perfil(ll, r, lod);
+  const r = radioForma(ll, diam), P: number[] = [], N: number[] = [], C: number[] = [], U: number[] = [], I: number[] = [], R = WHEEL_R, n = [64, 40, 20][lod], pf = perfil(ll, r, lod);
   if (m) {
     for (let i = 0, v = m.pos.length / 3; i < v; i++) {
       const x = m.pos[i * 3], y = m.pos[i * 3 + 1], z = m.pos[i * 3 + 2], q = Math.hypot(y, z), ao = (m.na[i * 4 + 3] & 255) / 255, dentro = q > 0.78 && x < -0.16 ? 0.62 : 1; // el barril se ve en penumbra: los rayos resaltan

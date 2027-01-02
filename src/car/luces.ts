@@ -2,8 +2,8 @@ import { Vector2, Vector4 } from 'three';
 import F from './focos.json';
 
 type Lado = { p?: number[][]; a?: number[]; b?: number[]; z: number };
-/** Dibujo por dentro. Delanteros: 1 dos proyectores con línea de día, 2 redondo, 3 tira. Traseros: 1 contorno LED, 2 dos aros, 3 tres bloques, 4 persiana, 5 vertical, 6 contorno con ámbar, 7 contorno con aros. */
-const DIBUJO: Record<string, [number, number]> = { ronin_s: [1, 1], bufalo_69: [2, 4], kuro_gt: [1, 2], sakura_r: [3, 7], kaiju_gt: [1, 1], kitsune_h: [1, 5], shogun_evo: [1, 6], cometa_67: [2, 3] };
+/** Dibujo por dentro. Delanteros: 1 dos proyectores con línea de día, 2 redondo, 3 tira, 4 tres cuadros apilados. Traseros: 1 contorno LED, 2 dos aros, 3 tres bloques, 4 persiana, 5 vertical, 6 contorno con ámbar, 7 contorno con aros. */
+const DIBUJO: Record<string, [number, number]> = { ronin_s: [1, 1], bufalo_69: [2, 4], kuro_gt: [1, 2], sakura_r: [3, 7], kaiju_gt: [1, 1], kitsune_h: [1, 5], shogun_evo: [1, 6], cometa_67: [2, 3], raijin_x: [4, 1] };
 export interface Foco { /** Contornos en metros. */ pd: Vector2[]; pt: Vector2[]; /** Cajas: centro y medio tamaño. */ a: Vector4; b: Vector4; t: Vector4; /** z mínima delantera, z máxima trasera, dibujo delantero y trasero. */ z: Vector4 }
 /** Arma los contornos de un coche a su tamaño real. */
 export function focoDe(id: string, l: number): Foco {
@@ -30,6 +30,8 @@ void faro(vec2 q, float a, float est, float d0, vec3 tono, out vec3 col, out vec
   vec2 p = vec2(q.x * a, q.y); float pliegue = 0.5 + 0.5 * sin(q.y * 9.0 + q.x * 2.0); col = vec3(0.035, 0.038, 0.046) + 0.03 * pliegue; luz = vec3(0.0);
   if (est > 1.5 && est < 2.5) { float d = length(q), n = atan(q.y, q.x), f = 0.5 + 0.5 * cos(n * 14.0); col = mix(vec3(0.2, 0.21, 0.24) + 0.16 * f, vec3(0.62, 0.64, 0.68), aro(d, 0.94, 0.07)); luz = tono * (1.25 * exp(-d * d * 16.0) + 0.34 * exp(-d * d * 3.2) * (0.55 + 0.45 * f)) * lleno(d, 0.84); return; }
   float bajo = smoothstep(0.25, -0.15, q.y);
+  if (est > 3.5) { float d = 9.0, r = 0.0; for (int i = 0; i < 3; i++) { float cy = i == 0 ? 0.62 : i == 1 ? -0.07 : -0.69; vec2 e = p - vec2(i == 0 ? 0.05 * a : 0.02, cy); vec2 b = abs(e) - vec2(0.17, 0.12); float k = length(max(b, 0.0)) + min(max(b.x, b.y), 0.0) - 0.07; if (k < d) { d = k; r = length(e); } }
+    float f = fwidth(d) + 0.006; col = mix(col, vec3(0.34, 0.36, 0.4), 1.0 - smoothstep(0.035 - f, 0.035 + f, abs(d - 0.012))); luz = tono * (1.5 * exp(-r * r * 60.0) + 0.3 * exp(-r * r * 12.0)) * (1.0 - smoothstep(-f, f, d)) + tono * 1.05 * (1.0 - smoothstep(0.02 - f, 0.02 + f, abs(d - 0.012))); return; }
   if (est > 2.5) { float n = clamp(floor(q.x * 2.0 + 2.0), 0.0, 3.0), c = (n - 1.5) * 0.46 * a; float d = caja(p - vec2(c, 0.02), vec2(0.15 * a, 0.3)); col = mix(col, vec3(0.26), lleno(abs(d), 0.05) * dentro(d0, 0.004)); luz = tono * (1.1 * lleno(d, 0.0) * dentro(d0, 0.006) + 0.75 * banda(d0, -0.0075, 0.0022) * bajo); return; }
   float s = a * 0.4, r = min(0.56, a * 0.3); vec2 c1 = p - vec2(s, 0.04), c2 = p - vec2(-s, 0.04); float d1 = length(c1) / r, d2 = length(c2) / r, d = min(d1, d2), corta = dentro(d0, 0.012);
   col = mix(col, vec3(0.46, 0.48, 0.52), aro(d, 0.94, 0.08) * corta); col = mix(col, vec3(0.03, 0.035, 0.05), lleno(d, 0.84) * corta); luz = tono * (1.35 * exp(-d * d * 7.0) + 0.16 * exp(-d * d * 2.0)) * lleno(d, 0.84) * corta;

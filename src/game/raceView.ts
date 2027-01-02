@@ -51,7 +51,7 @@ export class RaceView {
   /** Hora del día en las pistas abiertas. */ private hora: Hora | null; private get amb() { return this.noche ? 'noche' as const : this.hora === 'dia' ? 'dia' as const : 'atardecer' as const; }
   /** Cómo está la noche: solo dibujo. */ clima: Clima = 'luna'; private agua = new Lluvia(900); /** Lo que se ha tumbado en esta carrera. */ caidos: Caidos | null = null;
   async prepara(prog: (p: number) => void) {
-    await Promise.all([...this.c.corredores.map((x) => cargaCoche(x.setup, x === this.c.yo && this.q > 0)), this.setupFant ? cargaCoche(this.setupFant, false) : null]);
+    await Promise.all([...this.c.corredores.map((x) => cargaCoche(x.setup, !this.mudo || (x === this.c.yo && this.q > 0))), this.setupFant ? cargaCoche(this.setupFant, false) : null]);
     this.traf = new TraficoModel(await cargaTrafico(), this.noche); const tr = this.c.cfg.track, cede = () => new Promise<void>((ok) => setTimeout(ok));
     if (tr instanceof CityTrack) {
       if (!ciudadCache) { await cargaUrbano(); const es = new CityScene(tr, true); for (const p of es.construye()) { prog(p * 0.72); await cede(); } for (const p of es.precalienta(this.r)) { prog(0.72 + p * 0.14); await cede(); } ciudadCache = { tr, es }; } else { ciudadCache.es.cambia(tr); } ciudadCache.es.niebla(this.clima);
@@ -91,7 +91,7 @@ export class RaceView {
       m.root.rotation.set(0, yaw, 0); m.update(dt, s.vel, -s.steer * (s.derrape ? -0.45 : 1) * Math.max(0.12, 0.5 - Math.abs(s.vel) * 0.006), s.ponchadas, roll + k.r, k.P + k.p, k.Y - Y + alza, { roll, pitch, y: alza, cae: k.cae }); m.apoya(k.alt, k.gp, k.gr);
       m.setFaros(!s.volcado && !s.dano.muerto); m.freno(s.frenando); if (s.ponchadas.some(Boolean) && Math.abs(s.vel) > 6) m.body.position.y += Math.sin(performance.now() * 0.05) * 0.012;
       m.body.position.y += Math.max(-0.05, k.y); this.tiembla(i, s, m, dt);
-      if (i !== this.foco) { const O = this.centro, d = (X - O.x) ** 2 + (Z - O.z) ** 2; m.detalle(d > 1200 ? 2 : d > 120 || !this.q ? 1 : 0); m.root.visible = d < 260000; } else { m.detalle(this.q ? 0 : 1); m.root.visible = true; }
+      if (i !== this.foco) { const O = this.centro, d = (X - O.x) ** 2 + (Z - O.z) ** 2; m.detalle(this.gala ? 0 : d > 1200 ? 2 : d > 120 || !this.q ? 1 : 0, this.gala); m.root.visible = d < 260000; } else { m.detalle(this.q || this.gala ? 0 : 1, this.gala); m.root.visible = true; }
       m.syncDamage(s.dano, (o, slot) => this.suelta(m, o, slot, s)); m.abolla(); this.eventos(x === c.yo && !this.mudo, s, k, i); this.rodada(i, s, dt); this.humoEscape(i, s, m, dt, x === c.yo);
     }); this.escape.termina(this.cam.cam.position);
     const O = this.centro; this.traf.update(c.trafico.v, O.x, O.z, [330, 470, 620][this.q], this.escena instanceof CityScene || this.escena instanceof TrazoScene ? this.escena.parados : undefined, this.escena instanceof TrazoScene ? O.y : undefined);
@@ -181,8 +181,11 @@ export class RaceView {
 
   /** Orden en que se presentan: rivales primero, el jugador al final. */
   get elenco() { return [...this.c.corredores.slice(1), this.c.yo]; }
+  /** Mientras se presentan los coches, todos van completos: la cámara pasa pegada a ellos. */ private gala = false;
+  termina() { this.gala = false; }
   /** Toma de presentación: una vista baja por coche y un vuelo final que termina en la cámara de carrera. */
   presenta(t: number): { i: number; u: number; fin: boolean } {
+    this.gala = true;
     const E = this.elenco, D = E.length > 1 ? 1.55 : 2.1, F = 2.3, i = Math.floor(t / D), cam = this.cam.cam, vert = cam.aspect < 0.8, s = (i < E.length ? E[i] : this.c.yo).sim, sn = Math.sin(s.yaw), cs = Math.cos(s.yaw), P = (x: number, y: number, z: number): V3 => [s.x + cs * x + sn * z, s.y + y, s.z - sn * x + cs * z], sv = (k: number) => k * k * (3 - 2 * k);
     if (i < E.length) {
       const u = (t - i * D) / D, w = u + 0.06 * Math.sin(u * Math.PI), [a, b] = TOMAS[(E.length - 1 - i) % TOMAS.length], k = vert ? 1.5 : 1, m = (j: number) => lerp(a[j], b[j], w), p = P(m(0), m(1) * (vert ? 1.25 : 1), 2.1 + (m(2) - 2.1) * k), l = P(0, vert ? 0.42 : 0.62, 0.7); cam.fov = vert ? 52 : 40; cam.position.set(...p); cam.lookAt(...l); cam.updateProjectionMatrix(); return { i, u, fin: false };

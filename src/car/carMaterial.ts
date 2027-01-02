@@ -33,6 +33,17 @@ export interface ModeloUniforms { uMapa: { value: Texture | null }; uMasc: { val
 /** Franja de color o letras en la cara de la llanta. vMk.w va de 1 en el rin a 2 en el piso. */
 const FRANJA = (letras: string) => `if (vLoc.x > 0.02 && vMk.w < 1.985) { float sw = vMk.w - 1.0, fw = fwidth(sw) + 0.01; vec3 tono = mix(vec3(0.74), uCara.rgb, uCara.a); if (${letras}) { float l = fract(atan(vLoc.z, vLoc.y) * 0.4775 + 0.5), b = smoothstep(0.46, 0.5, sw) * (1.0 - smoothstep(0.78, 0.82, sw)); diffuseColor.rgb = mix(diffuseColor.rgb, tono, b * step(l, 0.42) * step(0.24, fract(l * 19.0))); } else if (uCara.a > 0.5) { float b = 1.0 - smoothstep(uCaraG.y - fw, uCaraG.y + fw, abs(sw - uCaraG.x)); diffuseColor.rgb = mix(diffuseColor.rgb, tono, b); } }`;
 /**
+ * Dibujo de la llanta, trazado sobre su posición: piso de semislick (dos canales al centro y ranuras en V que miran al frente),
+ * hombro con muescas y costado con costillas finas y un aro. `hul` es cuánto de este punto es hule.
+ */
+const LLANTA = (hul: string) => /* glsl */ `{ float hu = ${hul}, rl = length(vLoc.yz), ax = abs(vLoc.x), gi = atan(vLoc.y, vLoc.z) * 0.1591549, pz = length(fwidth(vLoc.yz)) / (6.2832 * max(rl, 0.05)) + 1e-5, px = fwidth(ax) + 1e-5;
+  float piso = smoothstep(1.9, 1.97, vMk.w), t = gi * 34.0 - ax * 7.5, c = fract(t), par = mod(floor(t), 2.0), fw = pz * 34.0 + px * 7.5, ve = clamp(1.25 - fw * 2.2, 0.0, 1.0);
+  float desde = mix(0.03, 0.058, par), v1 = (1.0 - smoothstep(0.11 - fw, 0.11 + fw, abs(c - 0.5))) * smoothstep(desde - px, desde + px, ax), ca = 1.0 - smoothstep(0.0042 - px, 0.0042 + px, abs(ax - 0.022)); float canal = max(v1 * ve, ca);
+  float filo = (1.0 - smoothstep(0.05, 0.05 + fw + 0.03, abs(abs(c - 0.5) - 0.16))) * smoothstep(desde, desde + 0.008, ax) * ve, uso = 0.5 + 0.5 * sin(gi * 400.0 + ax * 90.0);
+  vec3 P0 = vec3(0.05, 0.05, 0.054) * (0.92 + 0.16 * uso * ve) + 0.05 * filo * (1.0 - canal); P0 = mix(P0, vec3(0.006), canal);
+  float w = vMk.w, k = fract(gi * 120.0), vc2 = clamp(1.2 - pz * 260.0, 0.0, 1.0), cost = (1.0 - smoothstep(0.28, 0.42, abs(k - 0.5))) * smoothstep(1.36, 1.4, w) * (1.0 - smoothstep(1.5, 1.54, w)) * vc2, mue = (1.0 - smoothstep(0.12 - fw, 0.12 + fw, abs(c - 0.5))) * smoothstep(1.8, 1.86, w) * ve, an = 1.0 - smoothstep(0.012, 0.03, abs(w - 1.6));
+  vec3 C0 = diffuseColor.rgb * (1.0 + 0.55 * cost + 0.7 * an); C0 = mix(C0, vec3(0.007), mue); diffuseColor.rgb = mix(diffuseColor.rgb, mix(C0, P0, piso), hu); }`;
+/**
  * Un solo material por coche: pintura, vinil, fibra, rines, metal y rayones.
  * ligero = Lambert con reflejo simulado (rivales y teléfonos modestos); mu = coche con textura propia.
  */
@@ -60,6 +71,7 @@ export function carMaterial(u: CarUniforms, ligero = false, mu?: ModeloUniforms,
         if (vMk.z < 0.5) { // rueda de fábrica: vMk.w = 1.0 donde acaba el metal; los huecos oscuros entre rayos se calan para ver el freno
           float metal = 1.0 - smoothstep(1.16, 1.34, vMk.w), claro = smoothstep(0.05, 0.2, lm); gR = metal * claro; if (metal > 0.9 && vMk.w < 0.93 && lm < 0.045) discard; vec3 hule = vec3(min(lm, 0.045));
           vec3 orig = mix(tx, vec3(lm) * vec3(0.99, 1.0, 1.03), uRin.z), pint = mix(vec3(min(lm, 0.1)), uRim * clamp(lm / uRin.y, 0.3, 1.35), claro); diffuseColor.rgb = mix(hule, mix(orig, pint, uRin.x), metal);
+          ${LLANTA('1.0 - metal')}
           ${FRANJA('uRin.w > 0.5')}
         } else if (vMk.w > 0.01) { gScr = rayon(vLoc, vMk.w) * gP; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.29, 0.29), gScr * 0.75) * (1.0 - 0.35 * vMk.w); }` : /* glsl */ `
         vec3 vc = pow(vColor.rgb, vec3(2.2)); gMk = floor(vMk.z + 0.5); gScr = 0.0; gV = 0.0; gL = 0.0; gP = gMk > 0.5 && gMk < 1.5 ? 1.0 : 0.0;
@@ -69,7 +81,7 @@ export function carMaterial(u: CarUniforms, ligero = false, mu?: ModeloUniforms,
           vec2 q = vLoc.xz * 34.0 + vLoc.y * 20.0; vec2 c = floor(q); float tw = mod(c.x + c.y, 2.0); float aa = clamp(1.0 - fwidth(q.x + q.y) * 0.9, 0.0, 1.0); float th = mix(fract(q.x), fract(q.y), tw);
           diffuseColor.rgb = vec3(0.012, 0.012, 0.015) + vec3(0.075, 0.078, 0.088) * mix(0.4, tw * 0.6 + th * 0.35, aa);
         } else if (gMk < 3.5) diffuseColor.rgb = vc * uRim; else diffuseColor.rgb = vc;
-        ${rueda ? `if (vMk.w > 1.0) { ${FRANJA('uCaraG.z > 0.5')} }` : ''}
+        ${rueda ? `if (vMk.w > 1.0) { ${LLANTA('1.0')} ${FRANJA('uCaraG.z > 0.5')} }` : ''}
         if (${rueda ? 'false' : 'vMk.w > 0.01'}) { gScr = rayon(vLoc, vMk.w) * step(gMk, 2.5) * step(0.5, gMk); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.29, 0.29), gScr * 0.75) * (1.0 - 0.35 * vMk.w); }`;
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
@@ -88,6 +100,6 @@ ${VINYL}${RAYON}`)
         ${LUMBRE_COCHE}
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => `undertuning-car-10-${ligero ? 'l' : 's'}-${mu ? 'm' : 'p'}${rueda ? 'r' : ''}`;
+  m.customProgramCacheKey = () => `undertuning-car-11-${ligero ? 'l' : 's'}-${mu ? 'm' : 'p'}${rueda ? 'r' : ''}`;
   return m;
 }

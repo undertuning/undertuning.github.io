@@ -11,6 +11,7 @@ export const CORTE = {
   kuro_gt: { del: { arriba: tramo([[0.39, 0.1165], [0.45, 0.118]]), atras: tramo([[0.03, 0.345], [0.055, 0.35], [0.08, 0.372], [0.118, 0.388]]) }, tra: { arriba: tramo([[0.4, 0.1265], [0.47, 0.128]]), atras: tramo([[0.03, 0.355], [0.055, 0.357], [0.08, 0.376], [0.115, 0.395]]) } },
   sakura_r: { del: { arriba: tramo([[0.4, 0.0985], [0.46, 0.104]]), atras: tramo([[0.04, 0.383], [0.09, 0.387]]) }, tra: { arriba: tramo([[0.4, 0.1405], [0.47, 0.1435]]), atras: tramo([[0, 0.368]]) } },
   kitsune_h: { del: { arriba: tramo([[0.39, 0.144], [0.46, 0.1445]]), atras: tramo([[0.05, 0.377], [0.09, 0.378], [0.13, 0.392]]) }, tra: { arriba: tramo([[0.41, 0.15], [0.47, 0.1535]]), atras: tramo([[0.05, 0.397], [0.1, 0.402], [0.125, 0.414], [0.14, 0.42]]) } },
+  raijin_x: { del: { arriba: tramo([[0.38, 0.137], [0.45, 0.1342]]), atras: tramo([[0.03, 0.379], [0.06, 0.379], [0.1, 0.373], [0.137, 0.354]]) }, tra: { arriba: tramo([[0.4, 0.1415], [0.5, 0.1412]]), atras: tramo([[0.05, 0.367], [0.1, 0.361], [0.12, 0.352], [0.1415, 0.34]]) } },
   cometa_67: { del: { arriba: tramo([[0, 0.1172]]), atras: tramo([[0.065, 0.395], [0.1, 0.4], [0.106, 0.405]]) }, tra: { arriba: tramo([[0, 0.1415]]), atras: tramo([[0, 0.452]]) } },
 };
 /** Dos medidas con signo: positivas las dos = es defensa. s = 1 delantera, -1 trasera; l = largo en metros; g = holgura en metros. */

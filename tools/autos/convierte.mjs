@@ -6,6 +6,7 @@ import sharp from 'sharp';
 import { MeshoptSimplifier as S } from 'meshoptimizer';
 import { CORTE, separa } from './corte.mjs';
 import { leeGLB } from './lee.mjs';
+import { lee as leeTripo } from '../piezas/lee.mjs';
 
 /** largo en metros, color de pintura original y cajas de luces [|x| min, max, y min, max, regla] en unidades del modelo (largo = 1). */
 const A = {
@@ -16,6 +17,7 @@ const A = {
   kaiju_gt: { l: 4.5, pl: 0.115, p: [27, 143, 203], tol: 70, del: [[0.085, 0.172, 0.12, 0.156, 'gris']], tra: [[0.072, 0.178, 0.158, 0.2, 'rojo']] },
   kitsune_h: { l: 4.05, pl: 0.203, p: [96, 200, 52], tol: 75, del: [[0.1, 0.205, 0.142, 0.192, 'gris']], tra: [[0.125, 0.21, 0.16, 0.245, 'rojo']], limpia: [[-0.02, 0.02, 0.2, 0.235, 1], [-0.012, 0.012, 0.222, 0.245, -1]] },
   shogun_evo: { l: 4.35, pl: 0.114, p: [138, 30, 180], tol: 70, del: [[0.078, 0.19, 0.135, 0.175, 'claro'], [0.11, 0.168, 0.068, 0.118, 'claro']], tra: [[0.125, 0.2, 0.162, 0.21, 'rojo']] },
+  raijin_x: { l: 4.5, pl: 0.1175, p: [70, 125, 98], tol: 70, pin: [20, 104, 70], giro: 270, n: [22000, 6500, 1700], del: [[0.15, 0.183, 0.0735, 0.165, 'todo']], tra: [[0.08, 0.156, 0.1555, 0.1768, 'todo']] },
   cometa_67: { l: 4.6, pl: 0.118, p: [28, 48, 92], tol: 38, del: [[0.15, 0.2, 0.118, 0.162, 'claro'], [0.07, 0.108, 0.118, 0.16, 'claro']], tra: [[0.05, 0.158, 0.144, 0.162, 'pardo']] },
 };
 const src = process.argv[2], out = new URL('../../public/autos/', import.meta.url).pathname; mkdirSync(`${out}piezas`, { recursive: true }); await S.ready; const SOLO = process.argv[3]?.split(',');
@@ -23,7 +25,8 @@ const FOCOS = JSON.parse(readFileSync(new URL('../../src/car/focos.json', import
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ficha = SOLO && existsSync(`${out}fichas.json`) ? JSON.parse(readFileSync(`${out}fichas.json`, 'utf8')) : {};
 
 for (const [id, c] of Object.entries(A)) { if (SOLO && !SOLO.includes(id)) continue;
-  const g = leeGLB(`${src}/${id}.glb`), { pos, uv } = g; let { idx } = g;
+  const g = c.giro ? await leeTripo(`${src}/${id}.glb`) : leeGLB(`${src}/${id}.glb`), { pos, uv } = g; let { idx } = g;
+  if (c.giro) { const C = Math.round(Math.cos((c.giro * Math.PI) / 180)), S = Math.round(Math.sin((c.giro * Math.PI) / 180)); for (let i = 0; i < pos.length; i += 3) { const x = pos[i], z = pos[i + 2]; pos[i] = x * C + z * S; pos[i + 2] = -x * S + z * C; } }
   if (id === 'sakura_r') for (let i = 0; i < pos.length; i += 3) { const x = pos[i]; pos[i] = pos[i + 2]; pos[i + 2] = -x; } // venía de lado
   // --- 1. ruedas: piezas sueltas que caben en un cilindro; las pegadas a la carrocería se recortan
   const K = new Map(), w = new Int32Array(pos.length / 3); for (let i = 0; i < w.length; i++) { const k = `${Math.round(pos[i * 3] * 2e4)},${Math.round(pos[i * 3 + 1] * 2e4)},${Math.round(pos[i * 3 + 2] * 2e4)}`; if (!K.has(k)) K.set(k, i); w[i] = K.get(k); }
@@ -40,8 +43,8 @@ for (const [id, c] of Object.entries(A)) { if (SOLO && !SOLO.includes(id)) conti
 
   // --- 2. compacta y simplifica
   const compacta = (I, off, k) => { const m = new Map(), v = [], t = [], o = new Uint32Array(I.length); for (let i = 0; i < I.length; i++) { const a = I[i], q = `${Math.round((pos[a * 3] - off[0]) * k * 2000)},${Math.round((pos[a * 3 + 1] - off[1]) * k * 2000)},${Math.round((pos[a * 3 + 2] - off[2]) * k * 2000)},${Math.round(uv[a * 2] * 2048)},${Math.round(uv[a * 2 + 1] * 2048)}`; let n = m.get(q); if (n === undefined) { m.set(q, (n = v.length / 3)); v.push((pos[a * 3] - off[0]) * k, (pos[a * 3 + 1] - off[1]) * k, (pos[a * 3 + 2] - off[2]) * k); t.push(uv[a * 2], uv[a * 2 + 1]); } o[i] = n; } const L = []; for (let i = 0; i < o.length; i += 3) if (o[i] !== o[i + 1] && o[i + 1] !== o[i + 2] && o[i] !== o[i + 2]) L.push(o[i], o[i + 1], o[i + 2]); return { v: Float32Array.from(v), t: Float32Array.from(t), i: Uint32Array.from(L) }; };
-  const simp = (m, tris, err) => { let [i, e] = S.simplifyWithAttributes(m.i, m.v, 3, m.t, 2, [PESO, PESO], null, tris * 3, err, ['Permissive', 'Prune']); if (i.length > tris * 3 * 1.35) [i, e] = S.simplify(m.i, m.v, 3, tris * 3, 0.2, ['Permissive', 'Prune']); return [i, e]; };
-  const B = compacta(cuerpo, [0, 0, 0], esc), lods = [[8000, 0.02], [3000, 0.05], [1100, 0.12]].map(([n, e]) => simp(B, n, e)), Rm = compacta(rueda, [wx, er.y, er.z], esc), rl = [[900, 0.03], [260, 0.12]].map(([n, e]) => simp(Rm, n, e));
+  const simp = (m, tris, err) => { if (tris * 3 >= m.i.length) return [m.i, 0]; let [i, e] = S.simplifyWithAttributes(m.i, m.v, 3, m.t, 2, [PESO, PESO], null, tris * 3, err, ['Permissive', 'Prune']); if (i.length > tris * 3 * 1.35) [i, e] = S.simplify(m.i, m.v, 3, tris * 3, 0.2, ['Permissive', 'Prune']); return [i, e]; };
+  const B = compacta(cuerpo, [0, 0, 0], esc), lods = [[c.n?.[0] ?? 8000, 0.02], [c.n?.[1] ?? 3000, 0.05], [c.n?.[2] ?? 1100, 0.12]].map(([n, e]) => simp(B, n, e)), Rm = compacta(rueda, [wx, er.y, er.z], esc), rl = [[2800, 0.012], [900, 0.03], [260, 0.12]].map(([n, e]) => simp(Rm, n, e));
   const poda = (m, L) => { const u = new Map(), v = [], t = []; const O = L.map((I) => Uint16Array.from(I, (a) => { let n = u.get(a); if (n === undefined) { u.set(a, (n = u.size)); v.push(m.v[a * 3], m.v[a * 3 + 1], m.v[a * 3 + 2]); t.push(m.t[a * 2], m.t[a * 2 + 1]); } return n; })); return { v, t, O, n: u.size }; }, Rp = poda(Rm, rl.map((x) => x[0]));
 
   // --- 3. texturas: posición 3D de cada texel -> máscaras (R pintura, G focos, B vidrio)
@@ -51,9 +54,15 @@ for (const [id, c] of Object.entries(A)) { if (SOLO && !SOLO.includes(id)) conti
   const lum = (o) => col[o] * 0.3 + col[o + 1] * 0.59 + col[o + 2] * 0.11, gris = (o) => Math.max(col[o], col[o + 1], col[o + 2]) - Math.min(col[o], col[o + 1], col[o + 2]);
   const regla = { claro: (o) => lum(o) > 150 && gris(o) < 60, medio: (o) => lum(o) > 85, gris: (o) => gris(o) < 42 && lum(o) > 62, rojo: (o) => col[o] > 88 && col[o] > col[o + 1] * 1.55, oscuro: (o) => lum(o) < 105 && gris(o) < 60, pardo: (o) => lum(o) < 150 && col[o] > col[o + 2] * 1.12, todo: () => true };
   // color real de la pintura: promedio de lo que cae cerca del dado
-  let s = [0, 0, 0, 0]; for (let o = 0; o < col.length; o += 3) if (T[o] === T[o] && T[o + 1] > 0.1 && Math.hypot(col[o] - c.p[0], col[o + 1] - c.p[1], col[o + 2] - c.p[2]) < c.tol * 0.45) { for (let k = 0; k < 3; k++) s[k] += col[o + k]; s[3]++; } const pin = s.slice(0, 3).map((v) => v / s[3]), M = Buffer.alloc(N * N * 3), cnt = [0, 0, 0];
+  let s = [0, 0, 0, 0]; for (let o = 0; o < col.length; o += 3) if (T[o] === T[o] && T[o + 1] > 0.1 && Math.hypot(col[o] - c.p[0], col[o + 1] - c.p[1], col[o + 2] - c.p[2]) < c.tol * 0.45) { for (let k = 0; k < 3; k++) s[k] += col[o + k]; s[3]++; } const pin = c.pin ?? s.slice(0, 3).map((v) => v / s[3]), M = Buffer.alloc(N * N * 3), cnt = [0, 0, 0];
   const tapa = [0, 0, 0]; if (id === 'ronin_s') { let n = 0; for (let i = 0; i < N * N; i++) { const o = i * 3; if (T[o] === T[o] && nm[i] > 0.7 && Math.abs(T[o]) > 0.03 && Math.abs(T[o]) < 0.078 && T[o + 2] > 0.36 && T[o + 2] < 0.44 && T[o + 1] > 0.12 && lum(o) > 140) { n++; for (let k = 0; k < 3; k++) tapa[k] += col[o + k]; } } for (let k = 0; k < 3; k++) tapa[k] /= n; }
-  for (let i = 0; i < N * N; i++) { const o = i * 3, x = T[o], y = T[o + 1], z = T[o + 2]; if (x !== x) continue;
+  if (id === 'raijin_x') { // venía con reflejos y sombras pintados: se queda el verde parejo y solo se conservan las líneas entre paneles
+    const P = new Uint8Array(N * N), Lz = new Float32Array(N * N); for (let i = 0; i < N * N; i++) { const o = i * 3, [x, y, z] = [T[o], T[o + 1], T[o + 2]]; if (x !== x) continue; const ax = Math.abs(x), [r, g0, b] = [col[o], col[o + 1], col[o + 2]], L = (Lz[i] = lum(o)), verde = g0 > r * 1.07 && g0 > b * 1.02 && L > 26, tras = nm[i] > 0.35 && ax < 0.108 && z < -0.252 && z > -0.398 && y > 0.2;
+      const placa = z < -0.44 && ax < 0.06 && y > 0.098 && y < 0.137, caja = z > 0.38 && ax > 0.149 && ax < 0.185 && y > 0.058 && y < 0.167, cola = z < -0.36 && y > 0.1 && y < 0.1555 && !placa, labio = z < -0.42 && y > 0.1768 && y < 0.2135 && ax < 0.166 && nm[i] < 0.5, negro = (z < -0.42 && ((ax - 0.1) / 0.021) ** 2 + ((y - 0.0925) / 0.0125) ** 2 < 1) || (z > 0.4 && ax < 0.135 && y > 0.058 && y < 0.079 && nm[i] > 0.5) || (z > 0.36 && y < 0.0475) || (z < -0.36 && y < (ax < 0.155 ? 0.088 : 0.074)); if (placa || labio || negro) { const v = placa ? 24 : 19; col[o] = v; col[o + 1] = v; col[o + 2] = v + 3; continue; }
+      if (tras || (z < 0.1 && z > -0.3 && y > 0.195 && gris(o) < 24 && L < 150 && !(nm[i] > 0.9 && verde))) P[i] = 2; else if (!placa && !caja && (cola || (verde && !(y < 0.05 && nm[i] < -0.5)) || (z < -0.36 && ax > 0.155 && y > 0.075 && y < 0.2))) P[i] = 1; }
+    const A = new Float64Array((N + 1) * (N + 1)), K = new Float64Array((N + 1) * (N + 1)); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = y * N + x, q = (y + 1) * (N + 1) + x + 1, u = P[i] === 1 ? 1 : 0; A[q] = u * Lz[i] + A[q - 1] + A[q - N - 1] - A[q - N - 2]; K[q] = u + K[q - 1] + K[q - N - 1] - K[q - N - 2]; }
+    for (let i = 0; i < N * N; i++) { const o = i * 3; if (!P[i]) continue; if (P[i] === 2) { col[o] = 34; col[o + 1] = 38; col[o + 2] = 46; M[o + 2] = 255; cnt[2]++; continue; } const x = i % N, y = (i / N) | 0, r = 9, a = Math.max(0, x - r), b = Math.min(N, x + r + 1), d = Math.max(0, y - r), e = Math.min(N, y + r + 1), q = (S) => S[e * (N + 1) + b] - S[d * (N + 1) + b] - S[e * (N + 1) + a] + S[d * (N + 1) + a], k = Lz[i] / (q(A) / Math.max(1, q(K))), t = k < 0.74 ? clamp(0.25 + k * 0.6, 0.3, 0.7) : 1; for (let j = 0; j < 3; j++) col[o + j] = pin[j] * t; M[o] = 255; cnt[0]++; } }
+  else for (let i = 0; i < N * N; i++) { const o = i * 3, x = T[o], y = T[o + 1], z = T[o + 2]; if (x !== x) continue;
     // Ronin: Tripo dejó el faro impreso sobre la tapa del cofre; ahí va pintura lisa. Kuro: cofre parejo, sin manchas
     if (id === 'ronin_s' && nm[i] > 0.6 && z > 0.362 && z < 0.462 && y > 0.125 && Math.abs(x) > 0.08 && Math.abs(x) < 0.162) for (let k = 0; k < 3; k++) col[o + k] = tapa[k];
     const cofre = id === 'kuro_gt' && nm[i] > 0.5 && z > 0.12 && y > 0.13 && y < 0.19 && lum(o) < 95; if (cofre) for (let k = 0; k < 3; k++) col[o + k] = pin[k] * 0.8 + clamp(col[o + k], pin[k] * 0.7, pin[k] * 1.4) * 0.2;

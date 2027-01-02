@@ -161,6 +161,12 @@ GitHub Pages solo sirve archivos: no hay salas, presencia ni pagos reales. `src/
 - **Ciudad Callejera con curvas.** Siete uniones curvas (`CURVAS` en `src/track/cityLayout.ts`) reemplazan casi todas las esquinas a escuadra: eses, una curva larga y vueltas abiertas. Quedan tres esquinas de 90 grados y los cuatro callejones. La ruta cruza por dentro de un estacionamiento techado que antes era el atajo Lote Norte. Los tiempos guardados de esta pista se borran porque el trazo ya es otro.
 - **Equilibrio de coches.** La prueba ahora promedia las cinco pistas: entre el mejor y el peor hay menos de 2 %.
 
+## 0.13.1
+
+**Ruedas de cerca.** En la presentación la cámara pasa pegada a los coches, pero los rivales llevaban la rueda de lejos (260 triángulos) y en teléfonos en nivel ligero también la del jugador. Ahora, mientras dura la presentación, todos van con la rueda completa. El contorno de la llanta y el labio del rin de fábrica se tornean (56 caras de cerca, 36 a media distancia) porque los modelos originales traen polígonos de unas 14 caras.
+
+**Dibujo de la llanta.** Se traza en el material sobre la posición: dos canales al centro, ranuras en V y muescas en el hombro. No usa textura, así que no pesa más al descargar. De lejos se desvanece para que no parpadee.
+
 ## 0.13.0
 
 - **Defensas para los ocho coches.** Diez nuevas (Búfalo 69, Kuro GT, Sakura R, Kitsune H y Cometa 67). Todas llevan una tira pintada que las une a la carrocería, un forro oscuro por dentro y tapa en los escapes, para que no se vea el cielo por ninguna junta. `tools/autos` corta la defensa de serie y `tools/piezas/defensas.mjs` ajusta la nueva.

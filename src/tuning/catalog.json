@@ -15,6 +15,7 @@
     { "id": "auto_shogun_evo", "nombre": "Shogun Evo", "slot": "carroceria", "categoria": "Coche", "forma": "kitsune", "modelo": "shogun_evo", "precioMXN": 0, "rareza": "raro", "origen": "gratis" },
     { "id": "auto_bufalo_69", "nombre": "Búfalo 69", "slot": "carroceria", "categoria": "Coche", "forma": "kitsune", "modelo": "bufalo_69", "precioMXN": 0, "rareza": "raro", "origen": "gratis" },
     { "id": "auto_cometa_67", "nombre": "Cometa 67", "slot": "carroceria", "categoria": "Coche", "forma": "kitsune", "modelo": "cometa_67", "precioMXN": 0, "rareza": "raro", "origen": "gratis" },
+    { "id": "auto_raijin_x", "nombre": "Raijin X", "slot": "carroceria", "categoria": "Coche", "forma": "kitsune", "modelo": "raijin_x", "precioMXN": 0, "rareza": "epico", "origen": "racha", "dias": 15, "nuevo": true },
     { "id": "body_kitsune", "nombre": "Kitsune S", "slot": "carroceria", "categoria": "Coche", "forma": "kitsune", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
     { "id": "body_torii", "nombre": "Torii R", "slot": "carroceria", "categoria": "Coche", "forma": "torii", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
 
@@ -29,6 +30,7 @@
     { "id": "paint_grafito", "nombre": "Grafito Mate", "slot": "pintura", "categoria": "Pintura", "color": "#26272d", "acabado": "mate", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
     { "id": "paint_turquesa", "nombre": "Turquesa Jade", "slot": "pintura", "categoria": "Pintura", "color": "#1fb5a0", "acabado": "metalizado", "precioMXN": 0, "rareza": "raro", "origen": "racha", "dias": 2 },
     { "id": "paint_perla", "nombre": "Perla Atardecer", "slot": "pintura", "categoria": "Pintura", "color": "#c9407c", "color2": "#ff9a3c", "acabado": "perla", "precioMXN": 0, "rareza": "epico", "origen": "racha", "dias": 7 },
+    {"id": "paint_eclipse", "nombre": "Eclipse", "slot": "pintura", "categoria": "Pintura", "color": "#2b2f9e", "color2": "#22d3c5", "acabado": "perla", "precioMXN": 0, "rareza": "epico", "origen": "racha", "dias": 14, "nuevo": true},
 
     { "id": "vinil_nada", "nombre": "Sin vinil", "slot": "vinil", "categoria": "Vinilos", "patron": 0, "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
     { "id": "vinil_franjas", "nombre": "Doble Franja", "slot": "vinil", "categoria": "Vinilos", "patron": 1, "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
@@ -91,7 +93,12 @@
     { "id": "tra_sakura_rocio", "nombre": "Rocío", "slot": "defensaTrasera", "categoria": "Defensas", "forma": "rocio", "auto": "sakura_r", "precioMXN": 0, "rareza": "raro", "origen": "gratis" },
     { "id": "tra_kitsune_colmillo", "nombre": "Colmillo", "slot": "defensaTrasera", "categoria": "Defensas", "forma": "colmillo", "auto": "kitsune_h", "precioMXN": 0, "rareza": "raro", "origen": "gratis" },
     { "id": "tra_cometa_orbita", "nombre": "Órbita", "slot": "defensaTrasera", "categoria": "Defensas", "forma": "orbita", "auto": "cometa_67", "precioMXN": 0, "rareza": "raro", "origen": "gratis" },
-    { "id": "faldon_calle", "nombre": "Faldón Calle", "slot": "faldones", "categoria": "Defensas", "forma": "calle", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "faldon_calle", "nombre": "Faldón Calle", "slot": "faldones", "categoria": "Faldones", "forma": "calle", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
+    { "id": "faldon_serie", "nombre": "De serie", "slot": "faldones", "categoria": "Faldones", "fabrica": true, "precioMXN": 0, "rareza": "comun", "origen": "gratis", "nuevo": true },
+    { "id": "faldon_filo", "nombre": "Filo", "slot": "faldones", "categoria": "Faldones", "forma": "filo", "auto": "todos", "precioMXN": 0, "rareza": "raro", "origen": "gratis", "nuevo": true },
+    { "id": "faldon_rejilla", "nombre": "Rejilla", "slot": "faldones", "categoria": "Faldones", "forma": "rejilla", "auto": "todos", "precioMXN": 0, "rareza": "raro", "origen": "gratis", "nuevo": true },
+    { "id": "faldon_filo_carbono", "nombre": "Filo Carbono", "slot": "faldones", "categoria": "Faldones", "forma": "filo_carbono", "auto": "todos", "precioMXN": 0, "rareza": "raro", "origen": "gratis", "nuevo": true },
+    { "id": "faldon_rejilla_carbono", "nombre": "Rejilla Carbono", "slot": "faldones", "categoria": "Faldones", "forma": "rejilla_carbono", "auto": "todos", "precioMXN": 0, "rareza": "raro", "origen": "gratis", "nuevo": true },
 
     { "id": "spoiler_ninguno", "nombre": "Sin alerón", "slot": "spoiler", "categoria": "Spoilers", "forma": "ninguno", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
     { "id": "spoiler_cola", "nombre": "Cola de Pato", "slot": "spoiler", "categoria": "Spoilers", "forma": "cola", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
@@ -121,6 +128,8 @@
     { "id": "tinte_foco_ambar", "nombre": "Luz Ámbar", "slot": "tinteFocos", "categoria": "Focos", "color": "#ffc04a", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
     { "id": "tinte_foco_hielo", "nombre": "Luz Hielo", "slot": "tinteFocos", "categoria": "Focos", "color": "#a9d8ff", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
     { "id": "tinte_foco_rosa", "nombre": "Luz Rosa", "slot": "tinteFocos", "categoria": "Focos", "color": "#ff8ad4", "precioMXN": 29, "rareza": "raro", "origen": "pack", "pack": "pack_luz" },
+    {"id": "tinte_foco_violeta", "nombre": "Luz Violeta", "slot": "tinteFocos", "categoria": "Focos", "color": "#a06bff", "precioMXN": 0, "rareza": "raro", "origen": "racha", "dias": 8, "nuevo": true},
+    {"id": "tinte_foco_menta", "nombre": "Luz Menta", "slot": "tinteFocos", "categoria": "Focos", "color": "#5dffc4", "precioMXN": 0, "rareza": "raro", "origen": "racha", "dias": 13, "nuevo": true},
     { "id": "tinte_tra_rojo", "nombre": "Calavera Roja", "slot": "tinteTraseros", "categoria": "Focos", "color": "#ffffff", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
     { "id": "tinte_tra_humo", "nombre": "Calavera Ahumada", "slot": "tinteTraseros", "categoria": "Focos", "color": "#8a6a70", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
 
@@ -131,6 +140,7 @@
     { "id": "neon_verde", "nombre": "Verde", "slot": "neon", "categoria": "Neón", "color": "#22f25c", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
     { "id": "neon_naranja", "nombre": "Naranja", "slot": "neon", "categoria": "Neón", "color": "#ff8a14", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
     { "id": "neon_rojo", "nombre": "Rojo", "slot": "neon", "categoria": "Neón", "color": "#ff2a2a", "precioMXN": 0, "rareza": "raro", "origen": "racha", "dias": 3 },
+    {"id": "neon_oro", "nombre": "Oro", "slot": "neon", "categoria": "Neón", "color": "#ffb52e", "precioMXN": 0, "rareza": "raro", "origen": "racha", "dias": 11, "nuevo": true},
 
     { "id": "escape_simple", "nombre": "Escape Simple", "slot": "escape", "categoria": "Escape", "forma": "simple", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
     { "id": "escape_doble", "nombre": "Escape Doble", "slot": "escape", "categoria": "Escape", "forma": "doble", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
@@ -143,6 +153,7 @@
     { "id": "flama_azul", "nombre": "Llama Azul", "slot": "flama", "categoria": "Llamas", "color": "#3aa0ff", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
     { "id": "flama_nada", "nombre": "Sin llamas", "slot": "flama", "categoria": "Llamas", "color": "#000000", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
     { "id": "flama_verde", "nombre": "Llama Verde", "slot": "flama", "categoria": "Llamas", "color": "#35f06a", "precioMXN": 0, "rareza": "comun", "origen": "racha", "dias": 5 },
+    {"id": "flama_morada", "nombre": "Llama Morada", "slot": "flama", "categoria": "Llamas", "color": "#a64bff", "precioMXN": 0, "rareza": "raro", "origen": "racha", "dias": 10, "nuevo": true},
 
     { "id": "placa_blanca", "nombre": "Placa Blanca", "slot": "matricula", "categoria": "Matrícula", "color": "#e9e6da", "color2": "#23233a", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
     { "id": "placa_negra", "nombre": "Placa Negra", "slot": "matricula", "categoria": "Matrícula", "color": "#16161c", "color2": "#ffb640", "precioMXN": 0, "rareza": "comun", "origen": "gratis" },
@@ -160,6 +171,8 @@
     {"id": "caliper_blanco", "nombre": "Blanco", "slot": "caliper", "categoria": "Frenos", "color": "#eef0f4", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
     {"id": "caliper_plata", "nombre": "Plata", "slot": "caliper", "categoria": "Frenos", "color": "#a9adb8", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
     {"id": "caliper_negro", "nombre": "Negro", "slot": "caliper", "categoria": "Frenos", "color": "#1b1b20", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
+    {"id": "caliper_turquesa", "nombre": "Turquesa", "slot": "caliper", "categoria": "Frenos", "color": "#19c9b4", "precioMXN": 0, "rareza": "comun", "origen": "racha", "dias": 1, "nuevo": true},
+    {"id": "caliper_dorado", "nombre": "Dorado", "slot": "caliper", "categoria": "Frenos", "color": "#d9a530", "precioMXN": 0, "rareza": "raro", "origen": "racha", "dias": 12, "nuevo": true},
     {"id": "cara_nada", "nombre": "Sin franja", "slot": "cara", "categoria": "Llantas", "color": "#000000", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
     {"id": "cara_blanca", "nombre": "Blanca", "slot": "cara", "categoria": "Llantas", "color": "#f4f2ec", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
     {"id": "cara_roja", "nombre": "Roja", "slot": "cara", "categoria": "Llantas", "color": "#e0222c", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
@@ -169,6 +182,7 @@
     {"id": "cara_naranja", "nombre": "Naranja", "slot": "cara", "categoria": "Llantas", "color": "#f5701f", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
     {"id": "cara_rosa", "nombre": "Rosa", "slot": "cara", "categoria": "Llantas", "color": "#f2569f", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
     {"id": "cara_morada", "nombre": "Morada", "slot": "cara", "categoria": "Llantas", "color": "#8b3fe6", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
-    {"id": "cara_cian", "nombre": "Cian", "slot": "cara", "categoria": "Llantas", "color": "#22d0e8", "precioMXN": 0, "rareza": "comun", "origen": "gratis"}
+    {"id": "cara_cian", "nombre": "Cian", "slot": "cara", "categoria": "Llantas", "color": "#22d0e8", "precioMXN": 0, "rareza": "comun", "origen": "gratis"},
+    {"id": "cara_oro", "nombre": "Oro", "slot": "cara", "categoria": "Llantas", "color": "#e0b13c", "precioMXN": 0, "rareza": "raro", "origen": "racha", "dias": 9, "nuevo": true}
   ]
 }
