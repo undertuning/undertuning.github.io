@@ -2,7 +2,9 @@ import type { Carrera } from '../modes/race';
 import type { Entrada } from '../game/input';
 import { Controles } from './controles';
 import { TURBO } from '../car/physics';
-import { Oleaje, type EstadoTurbo } from './oleaje';
+import { Oleaje, tonoDe, type EstadoTurbo, type Tono } from './oleaje';
+import { Tablero } from './tablero';
+import { piezaDe } from '../tuning/setup';
 import { CURVAS, RECTS } from '../track/cityLayout';
 import { $, h, reloj, signo } from './dom';
 
@@ -17,15 +19,16 @@ const SIL = `<svg class="silueta" viewBox="0 0 64 124" role="img" aria-label="Da
 
 export class Hud {
   mandos: Controles; el: HTMLElement; private mapa: HTMLCanvasElement | null = null; private plano: HTMLCanvasElement | null = null; private tPop = 0; private zs: SVGElement[]; private ws: SVGElement[]; private cache = new Map<string, string>();
+  private tab = new Tablero(); private tono: Tono; private ent: Entrada;
   constructor(private c: Carrera, ent: Entrada, on: { pausa(): void; rescate(): void }) {
     const ciudad = c.cfg.track.id !== 'puente';
     this.el = h(`<div class="hud"><div class="arr"><div class="num tiempo" data-t>0:00.000</div><div class="ren"><div class="cp" data-cp></div><div class="estilo oculto" data-est>Estilo <span class="num" data-pts>0</span></div></div>
         <div class="dano">${SIL}<div><b class="pct"><span data-pct>100</span><small>%</small></b><div class="vida" role="img" aria-label="Vida del coche"><i data-vida></i></div><em data-ev>Impecable</em></div></div></div>
       <div class="pos"><div class="num" data-pos></div><div class="dif" data-dif></div></div>
       <div class="der"><button class="pausa bt" data-pausa aria-label="Pausa"><svg viewBox="0 0 20 20" fill="currentColor"><path d="M3 2h5v16H3zM12 2h5v16h-5z"/></svg></button>${ciudad ? '<canvas data-mapa width="208" height="208"></canvas>' : ''}</div>
-      <div class="pop" data-pop></div><div class="vel"><div class="rebufo" data-reb></div><div class="taco"><i data-rpm></i></div><div class="lec"><b class="marcha" data-m>1</b><b class="num" data-v>0</b><span>km/h</span></div><div class="tur" data-tur><canvas></canvas><span>Turbo</span></div></div>
+      <div class="pop" data-pop></div><div class="vel"><div class="rebufo" data-reb></div><div class="tur solo-teclado" data-tur><canvas></canvas><span>Nitro</span></div></div>
       <button class="btn pri vuelco bt oculto" data-vuelco>Rescatar coche</button></div>`);
-    this.mandos = new Controles(ent); this.el.append(this.mandos.el);
+    this.ent = ent; this.tono = tonoDe(piezaDe(c.cfg.jugador.setup, 'flama').color!); $(this.el, '.vel').insertBefore(this.tab.el, $(this.el, '[data-tur]')); this.mandos = new Controles(ent, this.tono); this.el.append(this.mandos.el);
     const q = (s: string) => $(this.el, s); q('[data-pausa]').onclick = on.pausa; q('[data-vuelco]').onclick = on.rescate;
     this.zs = [...this.el.querySelectorAll<SVGElement>('[data-z]')]; this.ws = [...this.el.querySelectorAll<SVGElement>('[data-w]')]; if (ciudad) { this.mapa = q('[data-mapa]') as unknown as HTMLCanvasElement; this.plano = this.dibujaPlano(); }
   }
@@ -41,11 +44,11 @@ export class Hud {
     const linea = (q: typeof k, a: number, b: number, w: number, col: string) => { x.strokeStyle = col; x.lineWidth = w * E; x.beginPath(); for (let i = a; i <= b; i += 2) x.lineTo((q.X[i] + this.ox) * E, (q.Z[i] + this.oz) * E); x.stroke(); }; for (const q of tr.cruces ?? []) linea(q, 0, q.n - 1, 13, 'rgba(143,127,168,.7)');
     for (const alto of [false, true]) { let a = -1; for (let i = 0; i <= k.n; i++) { const si = i < k.n && k.Y[i] > 2.5 === alto; if (si && a < 0) a = i; if (!si && a >= 0) { const p = Math.max(0, a - 2), u = Math.min(k.n - 1, i + 1); linea(k, p, u, 27, '#160e22'); linea(k, p, u, 16, alto ? '#ffd9a0' : '#f6e9dc'); a = -1; } } } return c;
   }
-  private nf = 0; private agua: Oleaje | null = null; private quieto = matchMedia('(prefers-reduced-motion: reduce)').matches; private va = 0; private estT: EstadoTurbo = 'carga';
+  private teclado = matchMedia('(hover: hover) and (pointer: fine)').matches; private nf = 0; private agua: Oleaje | null = null; private quieto = matchMedia('(prefers-reduced-motion: reduce)').matches; private va = 0; private estT: EstadoTurbo = 'carga';
   /** El líquido del turbo se mece con las curvas, los arranques y los frenazos. */
   private oleaje(dt: number) {
-    const s = this.c.yo.sim, on = s.tTurbo > 0, e: EstadoTurbo = on ? 'arde' : s.carga >= 1 ? 'listo' : 'carga', k = on ? s.tTurbo / TURBO.DURA : s.carga, v = Math.max(-1, Math.min(1, -s.accel * 0.05 + s.yawRate * s.vel * 0.03)); this.agua ??= new Oleaje($(this.el, '[data-tur] canvas') as unknown as HTMLCanvasElement, 200, 30, this.quieto); this.agua.pinta(dt, k, e, v); this.mandos.turbo(dt, k, e, v, this.quieto);
-    if (e !== this.estT) { this.estT = e; const q = $(this.el, '[data-tur]'); q.dataset.e = e; $(q, 'span').textContent = e === 'listo' ? '¡Turbo listo!' : 'Turbo'; }
+    const s = this.c.yo.sim, on = s.tTurbo > 0, e: EstadoTurbo = on ? 'arde' : s.carga >= 1 ? 'listo' : 'carga', k = on ? s.tTurbo / TURBO.DURA : s.carga, v = Math.max(-1, Math.min(1, -s.accel * 0.05 + s.yawRate * s.vel * 0.03)); this.agua ??= new Oleaje($(this.el, '[data-tur] canvas') as unknown as HTMLCanvasElement, 200, 30, this.quieto, false, this.tono); if (this.teclado) this.agua.pinta(dt, k, e, v); this.tab.pinta(dt, s.rpm, Math.abs(s.vel) * 3.6, this.ent.ultimo().gas, on); this.mandos.turbo(dt, k, e, v, this.quieto);
+    if (e !== this.estT) { this.estT = e; const q = $(this.el, '[data-tur]'); q.dataset.e = e; $(q, 'span').textContent = e === 'listo' ? '¡Nitro listo!' : 'Nitro'; }
   }
   /** El texto se refresca ~15 veces por segundo: repintar HTML en cada cuadro cuesta más que dibujar los coches. */
   update(dt: number) {
@@ -53,7 +56,7 @@ export class Hud {
     const c = this.c, s = c.yo.sim, n = c.corredores.length; this.txt('[data-t]', reloj(c.t).slice(0, c.estado === 'corriendo' ? -1 : undefined)); this.txt('[data-cp]', `Control ${Math.min(c.yo.cp, c.cfg.track.checkpoints.length)}/${c.cfg.track.checkpoints.length}`); this.txt('[data-v]', String(Math.round(Math.abs(s.vel) * 3.6))); this.txt('[data-m]', s.vel < -0.5 ? 'R' : String(s.marcha));
     this.pon('pos', n > 1 ? `${c.yo.pos}/${n}` : '', (v) => { const [a, b] = v.split('/'); $(this.el, '[data-pos]').innerHTML = v ? `${a}<small>/${b}</small>` : ''; });
     const d = c.ventaja(); this.pon('dif', d === null ? '' : signo(Math.round(d), ' m'), (v) => { const e = $(this.el, '[data-dif]'); e.textContent = v; e.style.color = v.startsWith('+') ? 'var(--verde)' : 'var(--coral)'; });
-    const r = Math.min(40, Math.round(s.rpm * 40)); this.pon('rpm', String(r), (v) => { $(this.el, '[data-rpm]').style.clipPath = `inset(0 ${100 - +v * 2.5}% 0 0)`; const al = +v >= 36; $(this.el, '[data-m]').classList.toggle('alto', al); $(this.el, '.taco').classList.toggle('alto', al); }); this.txt('[data-reb]', c.rebufoOn ? 'Rebufo' : c.tPits > 0 ? 'Reparando en pits…' : s.dano.fuego && !s.dano.muerto ? '¡Fuego!' : c.contrario > 1.2 ? 'Vas al revés' : '');
+    this.pon('alto', String(s.rpm >= 0.9), (v) => $(this.el, '[data-m]').classList.toggle('alto', v === 'true')); this.txt('[data-reb]', c.rebufoOn ? 'Rebufo' : c.tPits > 0 ? 'Reparando en pits…' : s.dano.fuego && !s.dano.muerto ? '¡Fuego!' : c.contrario > 1.2 ? 'Vas al revés' : '');
     this.pon('est', String(c.estilo), (v) => { $(this.el, '[data-est]').classList.toggle('oculto', v === '0'); $(this.el, '[data-pts]').textContent = Number(v).toLocaleString('es-MX'); });
     const col = (k: number) => (k < 0.06 ? '#dfe3f2' : k < 0.34 ? '#c8e05a' : k < 0.62 ? '#ffc13d' : '#ff4b45'); for (const z of this.zs) { const k = col(s.dano.zonas[z.dataset.z as 'frente']); this.pon('z' + z.dataset.z, k, (v) => z.setAttribute('fill', v)); } this.ws.forEach((w, i) => { const g = Math.min(0.6, 1 - s.llantas[i]), k = s.ponchadas[i] ? '#ff4b45' : g < 0.06 ? '#4a4358' : col(g); this.pon('w' + i, k + s.ponchadas[i], () => { w.setAttribute('fill', k); w.setAttribute('stroke', s.ponchadas[i] ? '#fff' : '#160e22'); }); });
     this.pon('vida', String(Math.ceil(s.dano.vida)), (v) => { const e = $(this.el, '[data-vida]'); e.style.transform = `scaleX(${+v / 100})`; const D = $(this.el, '.dano'); D.style.setProperty('--ev', +v >= 65 ? '#5fe08a' : +v >= 35 ? '#ffc13d' : '#ff5a52'); D.classList.toggle('arde', +v < 20); $(D, '[data-pct]').textContent = v; $(D, '[data-ev]').textContent = +v >= 96 ? 'Impecable' : +v >= 65 ? 'Con golpes' : +v >= 35 ? 'Dañado' : +v > 0 ? 'Crítico' : 'Sin vida'; });

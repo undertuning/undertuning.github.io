@@ -14,7 +14,9 @@ import { esRin3D, fondoRin, radioForma, ruedaRin } from './rines';
 import { carMaterial, CarUniforms, ModeloUniforms } from './carMaterial';
 import { geoCuerpo, modelo, Modelo, ESCAPES, RINES, radioRin, ruedaFabrica } from './modelos';
 import { caliper, discoFreno } from './frenos';
-import { FOCOS, v4 } from './luces';
+import { CofreAbierto } from './cofre';
+import FRANJAS from './franjas.json';
+import { focoDe, v4 } from './luces';
 import type { Damage, Dent, Desprendible } from './damage';
 import { clonaGLB, tieneGLB } from './glb';
 import type { Boca } from '../game/escape';
@@ -51,6 +53,7 @@ function geo(mb: MeshBuilder, normals = false): BufferGeometry {
   const g = mb.geometry(); if (normals) g.computeVertexNormals(); return g;
 }
 
+const VACIO = Array.from({ length: 8 }, () => new Vector2(9, 9));
 /** Placa dibujada en canvas: marco, tornillos y texto editable. */
 function placaTexture(txt: string, bg: string, fg: string): CanvasTexture {
   const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d')!;
@@ -83,7 +86,7 @@ export class CarModel {
       uPaint: { value: new Color() }, uVinylCol: { value: new Color() }, uRim: { value: new Color() }, uFlip: { value: new Color() },
       uNeon: { value: new Color(0) }, uCara: { value: new Vector4(0, 0, 0, 0) }, uCaraG: { value: new Vector3(0.5, 0.15, 0) }, uVinyl: { value: 0 }, uPaintKind: { value: new Vector3(0.3, 0.3, 0) },
     };
-    this.mu = { uMapa: { value: null }, uMasc: { value: null }, uFabrica: { value: 1 }, uLumRef: { value: 0.5 }, uVidrio: { value: new Vector4(0, 0, 0, 0.5) }, uFoco: { value: new Vector4(1, 1, 1, 1) }, uLuzD: { value: new Color() }, uLuzT: { value: new Color() }, uFreno: { value: 1 }, uFA: { value: v4() }, uFB: { value: v4() }, uFT: { value: v4() }, uEst: { value: new Vector2(1, 1) }, uRin: { value: new Vector4(0, 0.5, 1, 0) } };
+    this.mu = { uMapa: { value: null }, uMasc: { value: null }, uFabrica: { value: 1 }, uLumRef: { value: 0.5 }, uVidrio: { value: new Vector4(0, 0, 0, 0.5) }, uFoco: { value: new Vector4(1, 1, 1, 1) }, uLuzD: { value: new Color() }, uLuzT: { value: new Color() }, uFreno: { value: 1 }, uFA: { value: v4() }, uFB: { value: v4() }, uFT: { value: v4() }, uFZ: { value: v4([99, -99, 1, 1]) }, uPD: { value: VACIO }, uPT: { value: VACIO }, uFranjaD: { value: v4() }, uFranjaT: { value: v4() }, uFranjaC: { value: v4() }, uRin: { value: new Vector4(0, 0.5, 1, 0) } };
     this.mat = carMaterial(this.u, ligero); this.matM = carMaterial(this.u, ligero, this.mu); this.matR = carMaterial(this.u, ligero, undefined, true); this.matF = carMaterial(this.u, ligero, this.mu, true); this.matD = new MeshLambertMaterial({ vertexColors: true, flatShading: true, side: 2 }); this.matC = new MeshLambertMaterial({ vertexColors: true, flatShading: true, side: 2 });
     this.glassMat = new MeshStandardMaterial({ color: 0x101018, transparent: true, opacity: 0.85, roughness: 0.08, metalness: 0.2, flatShading: true, envMapIntensity: 1.5 });
     this.root.add(this.body); this.build();
@@ -118,7 +121,7 @@ export class CarModel {
     if (mod) {
       this.mu.uMapa.value = mod.color; this.mu.uMasc.value = mod.masc; this.cuerpo = new Mesh(geoCuerpo(mod), this.matM); this.cuerpo.name = 'carroceria'; this.body.add(this.cuerpo); this.track(this.cuerpo); this.nivel = -1; this.partes = [];
       if (CORTADOS.has(mod.id)) for (const k of ['defensaDelantera', 'defensaTrasera'] as Defensa[]) {
-        const p = parteDe(mod.id, k, formaDefensa(s, k)); if (!p) continue; const mu: ModeloUniforms | null = p.color ? { ...this.mu, uMapa: { value: p.color }, uMasc: { value: p.masc! }, uFabrica: { value: 0 }, uLumRef: { value: p.ref }, uFA: { value: v4() }, uFB: { value: v4() }, uFT: { value: v4() }, uEst: { value: new Vector2(1, 99) } } : null, mt = mu ? carMaterial(this.u, this.ligero, mu) : this.matM; if (mu) this.own.push(mt);
+        const p = parteDe(mod.id, k, formaDefensa(s, k)); if (!p) continue; const mu: ModeloUniforms | null = p.color ? { ...this.mu, uMapa: { value: p.color }, uMasc: { value: p.masc! }, uFabrica: { value: 0 }, uLumRef: { value: p.ref }, uFA: { value: v4() }, uFB: { value: v4() }, uFT: { value: v4() }, uFZ: { value: v4([99, -99, 1, 1]) }, uPD: { value: VACIO }, uPT: { value: VACIO }, uFranjaC: { value: v4() } } : null, mt = mu ? carMaterial(this.u, this.ligero, mu) : this.matM; if (mu) this.own.push(mt);
         const m = new Mesh(geoParte(p), mt); m.name = k; this.body.add(m); this.track(m); this.pieces[k] = m; this.partes.push({ malla: m, p, mu });
       }
       this.detalle(0);
@@ -140,9 +143,9 @@ export class CarModel {
 
     // focos: color propio × tinte; se apagan por esquina al romperse
     const tf = new Color(piezaDe(s, 'tinteFocos').color!).convertLinearToSRGB(), tr = new Color(piezaDe(s, 'tinteTraseros').color!).convertLinearToSRGB();
-    if (mod) { const q = FOCOS[mod.id]; this.mu.uFA.value.copy(v4(q.a)); this.mu.uFB.value.copy(v4(q.b)); this.mu.uFT.value.copy(v4(q.t)); this.mu.uEst.value.set(q.d, q.e); }
+    if (mod) { const q = focoDe(mod.id, mod.f.largo); this.mu.uFA.value.copy(q.a); this.mu.uFB.value.copy(q.b); this.mu.uFT.value.copy(q.t); this.mu.uFZ.value.copy(q.z); this.mu.uPD.value = q.pd; this.mu.uPT.value = q.pt; const fj = (FRANJAS as unknown as Record<string, { d: number[]; t: number[]; zt: number; tono: number }>)[mod.id], L = mod.f.largo; this.mu.uFranjaC.value.set(fj?.tono ?? 0, (fj?.zt ?? 0) * L, 0, fj ? 1 : 0); if (fj) { this.mu.uFranjaD.value.copy(v4(fj.d)).multiplyScalar(L); this.mu.uFranjaT.value.copy(v4(fj.t)).multiplyScalar(L); } }
     const lb = main.lights; this.mu.uLuzD.value.set(piezaDe(s, 'tinteFocos').color!); this.mu.uLuzT.value.setRGB(0.9, 0.05, 0.03).multiply(new Color(piezaDe(s, 'tinteTraseros').color!));
-    if (F) for (const [i, z] of F.ejes.entries()) lb.box(0, F.radio * 1.42, z, (F.via[i] - F.ancho * 0.45) * 2, F.radio * 1.05, F.radio * 2.0, [0.03, 0.03, 0.035], L.EMIS); // fondo del paso de rueda
+    if (F) for (const [i, z] of F.ejes.entries()) { const w = F.via[i] - F.ancho * 0.45; if (i) lb.box(0, F.radio * 1.42, z, w * 2, F.radio * 1.05, F.radio * 2.0, [0.03, 0.03, 0.035], L.EMIS); else for (const k of [1, -1]) lb.box(k * w * 0.86, F.radio * 1.42, z, w * 0.28, F.radio * 1.05, F.radio * 2.0, [0.03, 0.03, 0.035], L.EMIS); } // fondo del paso de rueda
     for (let i = 0; i < lb.p.length; i += 3) { const c = lb.p.a[i + 2] > 0 ? tf : tr; lb.c.a[i] *= c.r; lb.c.a[i + 1] *= c.g; lb.c.a[i + 2] *= c.b; }
     // neón inferior: no se ven tubos, solo su luz en el piso y subiendo por la parte baja de la carrocería (uNeon)
     const nc = new Color(piezaDe(s, 'neon').color!).convertLinearToSRGB(), on = nc.r + nc.g + nc.b > 0.05;
@@ -155,7 +158,7 @@ export class CarModel {
     const pl = piezaDe(s, 'matricula'), pt = placaTexture(s.placa, pl.color!, pl.color2!), pm = new MeshStandardMaterial({ map: pt, roughness: 0.6 }); this.own.push(pt, pm);
     const p1 = new Mesh(new PlaneGeometry(0.42, 0.2), pm), p2 = new Mesh(new PlaneGeometry(0.36, 0.17), pm);
     p1.position.set(0, 0.6, G.g[G.last][2][2] - 0.02); p1.rotation.y = Math.PI; p2.position.set(0, 0.42, G.g[0][2][2] + 0.05);
-    if (F) { p1.position.set(0, F.placa[0], F.placa[1] - 0.012); p1.scale.setScalar(0.92); const q = this.partes.find((x) => x.malla.name === 'defensaTrasera'); if (q?.p.placa) p1.position.set(0, q.p.placa[0], q.p.placa[1] - 0.012); (q?.malla ?? this.body).add(p1); } else { this.pieces.defensaTrasera?.add(p1); this.pieces.defensaDelantera?.add(p2); }
+    if (F) { p1.position.set(0, F.placa[0], F.placa[1] - 0.012); p1.scale.setScalar(0.92); const q = this.partes.find((x) => x.malla.name === 'defensaTrasera'); if (q?.p.placa) p1.position.set(0, q.p.placa[0], q.p.placa[1] - 0.012); (F.placa[0] > 0.7 ? this.body : q?.malla ?? this.body).add(p1); /* la placa alta va en la cajuela, no en la defensa */ } else { this.pieces.defensaTrasera?.add(p1); this.pieces.defensaDelantera?.add(p2); }
 
     // ruedas: delantera izq/der, trasera izq/der
     const fab = !!mod && !!piezaDe(s, 'rines').fabrica; let wm = this.matR, wg: BufferGeometry, wt: BufferGeometry | null = null; this.haceR = null;
@@ -182,6 +185,8 @@ export class CarModel {
     this.colors(); this.setNoche(this.noche); this.update(0, 0, 0, [false, false, false, false], 0, 0);
   }
 
+  /** Abre la tapa del cofre: devuelve el recorte con su hueco para el motor. Quien lo abre, lo cierra antes de cambiar piezas. */
+  cofre(): CofreAbierto | null { const m = this.cuerpo ?? (this.body.getObjectByName('carroceria') as Mesh | undefined); if (!m) return null; const c = new CofreAbierto([m], this.mod?.id, this.mod?.f.largo ?? 4.4); this.body.add(c.grupo); return c; }
   /** Nivel de detalle del cuerpo (0 = completo). Solo cambia qué índices se dibujan: no sube nada a la GPU. */
   detalle(n: number) { if (this.haceR && this.cerca !== n < 2) { const [a, b] = this.haceR(n < 2 ? (this.ligero ? 1 : 0) : 2); this.ruedas.geometry = a; if (this.ruedasT && b) this.ruedasT.geometry = b; } this.cerca = n < 2; if (!this.mod || !this.cuerpo || n === this.nivel) return; this.nivel = n; this.cuerpo.geometry.setDrawRange(...this.mod.niveles[Math.min(n, this.mod.niveles.length - 1)]); for (const q of this.partes) q.malla.geometry.setDrawRange(...q.p.niveles[Math.min(n, q.p.niveles.length - 1)]); }
 

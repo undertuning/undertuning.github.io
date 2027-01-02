@@ -41,6 +41,7 @@ export class Bot {
     } return [9, 0];
   }
 
+  private tRev = 0; private nRev = 0;
   step(dt: number, avance: number, trafico: Trafico, otros: CarSim[], delta: number) {
     const c = this.sim, main = this.tr.rutas[0], v = c.vel, puente = this.tr.id === 'puente', amplia = puente || !!this.tr.carriles, s0 = (this.tr as unknown as { s0: number }).s0;
     // decide atajo al llegar a su entrada
@@ -52,12 +53,13 @@ export class Bot {
     if ((this.tD -= dt) <= 0) {
       this.tD = 0.18; const op = puente ? [3.8, 7.4, 11, 14.6] : R.atajo ? [0] : this.tr.carriles ? [2.1, 5.7, -2.1] : [-3.4, 0, 3.4]; if (this.tr.ancho && !R.atajo) { const q = Math.min(this.tr.ancho(pr.s).road, this.tr.ancho(pr.s + v * 0.8).road) - 1.7; for (let i = 0; i < op.length; i++) op[i] = clamp(op[i], -q, q); } let best = this.d, bc = 1e9;
       const obs = this.obs; obs.length = 0;
-      if (!R.atajo) for (const q of trafico.v) { if (q.cam) continue; const ds = q.s - pr.s; if (ds > -4 && ds < (this.tr.carriles ? 210 : 130)) obs.push({ ds, d: q.d + (q.golpeado ? -(q.ox * Math.cos(P.en(q.s).yaw)) + q.oz * Math.sin(P.en(q.s).yaw) : 0), v: q.vact * q.dir, w: MEDIDAS[q.tipo][1] - 0.84, l: Math.max(0, MEDIDAS[q.tipo][0] - 2.05), o: null }); }
+      if (!R.atajo) for (const q of trafico.v) { if (q.cam) continue; const ds = q.s - pr.s; if (ds > -4 && ds < (this.tr.carriles ? 210 : 130)) obs.push({ ds, d: q.d + (q.golpeado ? -(q.ox * Math.cos(P.en(q.s).yaw)) + q.oz * Math.sin(P.en(q.s).yaw) : 0), v: q.vact * q.dir, w: MEDIDAS[q.tipo][1] - 0.84, l: Math.max(0, MEDIDAS[q.tipo][0] - 2.05), o: null }); if (q.luz && Math.abs(q.va - q.d) > 1 && ds > -4 && ds < 90) obs.push({ ds, d: q.va, v: q.vact * q.dir, w: MEDIDAS[q.tipo][1] - 0.84, l: Math.max(0, MEDIDAS[q.tipo][0] - 2.05), o: null }); /* ya puso la direccional: cuenta también el carril al que va */ }
       for (const o of otros) { if (o === c) continue; const dx = o.x - c.x, dz = o.z - c.z; if (dx * dx + dz * dz > 3600) continue; const q = P.proyecta(o.x, o.z, pr.i + Math.round((dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw)) / P.paso)); if (q.dist < 20) obs.push({ ds: q.s - pr.s, d: q.d, v: o.vel, w: 0, l: 0, o }); }
       // imagina los próximos segundos en cada carril, moviéndose hacia él como de verdad se mueve, y ve contra quién pegaría
       let tc = 9, vc = 0; const zt = this.tr.zonaTrafico, contra = !!this.tr.carriles && (!zt || (pr.s > zt[0] - 120 && pr.s < zt[1] + 20)); for (const d of op) {
         const [t, vo] = R.atajo ? [9, 0] : this.pega(pr.d, d, v, 0); let k = Math.abs(d - pr.d) * 0.22 + Math.abs(d - this.d0) * 0.1 + (contra && d < 0 ? 5 : 0) + (d === this.d ? 0 : 2.2) + (t < 3.6 ? 14 + (3.6 - t) * 9 : 0);
         if (d < 0 && contra && (Math.abs(P.curva(pr.s + 60)) > 0.004 || obs.some((o) => o.v < 0 && o.d < 0.5 && o.ds > -6))) k += 60; // invade el otro sentido solo si se ve libre y es recta
+        if (v < 9 && obs.some((o) => o.ds > -2 && o.ds < 15 && Math.abs(o.v) < 3 && Math.abs(o.d - d) < 2.2)) k += 30; // hay alguien parado enfrente
         if (k < bc) { bc = k; best = d; tc = t; vc = vo; }
       }
       this.d = best;
@@ -79,7 +81,10 @@ export class Bot {
     let techo = c.esp.vmax * (this.perfil?.punta ?? 1) * (57 + 8 * this.habilidad); const [am, ak] = this.perfil?.afloja ?? [40, 0.12]; if (delta > am) techo *= 1 - Math.min(ak, (delta - am) / 1500); // si se escapa, afloja; nunca corre de más
     if (A) { techo = c.esp.vmax * CAR.VMAX; vs = Math.min(vs, A.v); }
     vs = Math.min(vs, techo); this.inp.gas = v < vs ? 1 : 0; this.inp.freno = Math.max(v > vs + 1.5 ? clamp((v - vs) / 5, 0.25, 1) : 0, this.freno); if (this.inp.freno > 0.1) this.inp.gas = 0; this.inp.mano = false; this.inp.turbo = this.libre && c.carga >= 1 && v > 20 && v < vs - (A ? 4 : 9) && this.freno === 0 && Math.abs(this.inp.steer) < 0.14 && !R.atajo;
-    this.atorado = v < 2.2 && c.suelo ? this.atorado + dt : Math.max(0, this.atorado - dt * 2); void s0;
+    // se quedó pegado a un coche parado: una reversa corta y lo rodea; si ni así sale, lo rescatan
+    if (v > 12) this.nRev = 0; if (this.tRev <= 0 && this.nRev < 1 && Math.abs(v) < 2 && this.atorado > 0.3 && this.obs.some((o) => o.ds > 1.5 && o.ds < 6.5 + o.l && Math.abs(o.v) < 2.5 && Math.abs(o.d - pr.d) < 2)) { this.tRev = 1.1; this.nRev++; }
+    if (this.tRev > 0) { this.tRev -= dt; this.inp.gas = 0; this.inp.freno = 1; this.inp.turbo = false; this.inp.steer = 0; this.atorado = 0; return this.inp; }
+    this.atorado = v < (this.nRev ? 6 : 2.2) && c.suelo ? this.atorado + dt : Math.max(0, this.atorado - dt * 2); void s0;
     return this.inp;
   }
   private caza(dt: number, main: boolean, P: Ruta['camino'], pr: { s: number; d: number; i: number }, v: number, avance: number): { d: number; v: number } | null {
@@ -106,5 +111,5 @@ export class Bot {
     return { d, v: o.vel + (a.fase ? (ds - meta) * 1.5 : clamp((ds - meta) * 0.9, -7, 12)) };
   }
   private vd = 0; private freno = 0; private libre = false;
-  alRescatar() { this.sueltaAtaque(false); this.atorado = 0; this.ruta = this.tr.rutas[0]; this.d = this.d0; }
+  alRescatar() { this.sueltaAtaque(false); this.tRev = this.nRev = 0; this.atorado = 0; this.ruta = this.tr.rutas[0]; this.d = this.d0; }
 }

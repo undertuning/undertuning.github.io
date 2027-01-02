@@ -7,9 +7,10 @@ export const SLOTS = [
 export type Slot = (typeof SLOTS)[number];
 export const CATEGORIAS = ['Coche', 'Pintura', 'Vinilos', 'Rines', 'Llantas', 'Frenos', 'Ajuste', 'Motor', 'Escape', 'Llamas', 'Defensas', 'Spoilers', 'Cofres', 'Fibra de carbono', 'Vidrios', 'Focos', 'Neón', 'Matrícula'] as const;
 /** Secciones del garaje, cada una con su ícono. `Ajuste` son los controles de rin y suspensión, no piezas. */
+/** Seis secciones. Todo lo de una sección va en una sola tira: las categorías son atajos que la recorren, no pestañas aparte. */
 export const SECCIONES: { id: string; icono: string; cats: (typeof CATEGORIAS)[number][] }[] = [
-  { id: 'Coche', icono: 'coche', cats: ['Coche'] }, { id: 'Rines', icono: 'rin', cats: ['Rines', 'Llantas', 'Frenos', 'Ajuste'] }, { id: 'Motor', icono: 'motor', cats: ['Motor', 'Escape', 'Llamas'] },
-  { id: 'Kit', icono: 'kit', cats: ['Defensas', 'Spoilers', 'Cofres', 'Fibra de carbono'] }, { id: 'Pintura', icono: 'pintura', cats: ['Pintura', 'Vinilos'] }, { id: 'Luces', icono: 'luz', cats: ['Focos', 'Neón'] }, { id: 'Detalles', icono: 'detalle', cats: ['Vidrios', 'Matrícula'] },
+  { id: 'Coche', icono: 'coche', cats: ['Coche'] }, { id: 'Pintura', icono: 'pintura', cats: ['Pintura', 'Vinilos', 'Vidrios', 'Matrícula'] }, { id: 'Kit', icono: 'kit', cats: ['Defensas', 'Spoilers', 'Cofres', 'Fibra de carbono'] },
+  { id: 'Rines', icono: 'rin', cats: ['Rines', 'Llantas', 'Frenos', 'Ajuste'] }, { id: 'Luces', icono: 'luz', cats: ['Focos', 'Neón'] }, { id: 'Motor', icono: 'motor', cats: ['Motor', 'Escape', 'Llamas'] },
 ];
 export type Origen = 'gratis' | 'racha' | 'pack';
 

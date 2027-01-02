@@ -78,7 +78,7 @@ node tools/piezas/civiles.mjs carpeta-con-glb    # public/trafico
 node tools/miniaturas.mjs rines                  # miniaturas del taller, con npm run dev abierto
 ```
 
-## Defensas (0.8.0)
+## Defensas (0.8.0 y 0.13.0)
 
 ```
 node tools/autos/convierte.mjs carpeta-con-coches kaiju_gt,ronin_s,shogun_evo   # corta los coches
@@ -95,3 +95,13 @@ Los edificios y el mobiliario ya no vienen de Tripo: se arman con `tools/piezas/
     DELA=<carpeta con los .ttf> node tools/piezas/barrio.mjs
 
 Para otro edificio: agregar su entrada en `A` (medidas, colores de muro, hoja de texturas, malla y luces) y su nombre en `Pieza` y `EDIFICIOS` (`src/track/urbano.ts`).
+
+## Garaje y motores (0.13.0)
+
+Imagen en Google Flow, modelo HD en Tripo (v3.5) y conversión:
+
+```
+node tools/piezas/garaje.mjs carpeta-con-glb [id,id]     # public/garaje
+```
+
+Piezas: `banco`, `estante`, `elevador`, `compresor`, `exhibidor`, `grua`, `motor_l4`, `motor_l6`, `motor_v8`, `motor_rotativo`. Las miniaturas `mini-motor_*.webp` son fotos de cada modelo.

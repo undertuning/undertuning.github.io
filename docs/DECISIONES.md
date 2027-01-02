@@ -160,3 +160,21 @@ GitHub Pages solo sirve archivos: no hay salas, presencia ni pagos reales. `src/
 - **Estacionamiento.** Las losas se abren solas donde pasa la rampa. Los coches estacionados de otros pisos no se dibujan.
 - **Ciudad Callejera con curvas.** Siete uniones curvas (`CURVAS` en `src/track/cityLayout.ts`) reemplazan casi todas las esquinas a escuadra: eses, una curva larga y vueltas abiertas. Quedan tres esquinas de 90 grados y los cuatro callejones. La ruta cruza por dentro de un estacionamiento techado que antes era el atajo Lote Norte. Los tiempos guardados de esta pista se borran porque el trazo ya es otro.
 - **Equilibrio de coches.** La prueba ahora promedia las cinco pistas: entre el mejor y el peor hay menos de 2 %.
+
+## 0.13.0
+
+- **Defensas para los ocho coches.** Diez nuevas (Búfalo 69, Kuro GT, Sakura R, Kitsune H y Cometa 67). Todas llevan una tira pintada que las une a la carrocería, un forro oscuro por dentro y tapa en los escapes, para que no se vea el cielo por ninguna junta. `tools/autos` corta la defensa de serie y `tools/piezas/defensas.mjs` ajusta la nueva.
+- **Luces.** El contorno exacto de cada faro y calavera está en `src/car/focos.json`. El sombreador los dibuja hundidos y el izquierdo es espejo del derecho. Ya no dependen de la textura, que los dejaba borrosos y disparejos.
+- **Pintura del Búfalo 69.** La máscara reconocía el naranja por distancia y se le escapaban los tonos con luz o sombra horneada. Ahora lo reconoce por matiz, y el relleno entre piezas del atlas toma el color de la pieza vecina.
+- **Franjas de serie.** Búfalo 69 y Cometa 67 las llevan trazadas sobre la posición (`src/car/franjas.json`), así que quedan derechas con cualquier pintura.
+- **Botones de fábrica.** Quien entra por primera vez ve seis: flechas, pedal de gas, pedal de freno, derrape y nitro. El resto existe apagado en Ajustes. El acomodo cambió para todos una sola vez (`mandos.v = 2`) porque las medidas ya no eran las mismas. La prueba automática revisa cinco tamaños de pantalla sin encimes.
+- **Nitro.** Lo que antes se llamaba turbo. El botón es un tanque que se llena y toma el color de la llama de escape. El nombre del catálogo de motores no cambió.
+- **Tablero.** Tres relojes (`src/ui/tablero.ts`): revoluciones, velocidad y presión. La presión es una lectura calculada de gas y vueltas; no cambia la fuerza del coche.
+- **Garaje.** Seis secciones y una tira por sección: las categorías son atajos que la recorren. Los colores van en bolitas. Los dibujos de sección se hicieron con Google Flow.
+- **Tuneos.** Dos espacios por coche (`src/tuning/tuneos.ts`), guardados en el teléfono. Al cambiar de coche con cambios sin guardar sale un aviso. Con "No volver a preguntar" se guarda solo, así que nunca se pierde.
+- **Garaje con modelos.** Banco, elevador, estante de rines, exhibidor, compresor y grúa son de Tripo (`tools/piezas/garaje.mjs`, `src/tuning/piezasTaller.ts`). Reciben las mismas lámparas que las paredes, acercadas a luz blanca. Se bajan al entrar; sin conexión el garaje queda sin muebles y todo lo demás funciona.
+- **Cofre y motores.** Cuatro motores de ~24,000 triángulos que se bajan al abrir la sección Motor. Los coches vienen de una sola pieza, así que `src/car/cofre.ts` recorta la tapa al momento, con un contorno por coche, y arma la bahía alrededor. Solo pasa en el garaje: en carrera el coche sigue siendo una malla.
+
+**Tráfico que maneja.** Cada coche civil tiene un carácter (tranquilo, cortés, distraído o bravo), fijado por la semilla de la carrera. Se orilla si lo alcanzas, hace fila, cambia de carril con direccional y los bravos se te cierran, siempre con aviso y solo si queda tiempo para esquivarlos. Reacciona igual al jugador y a los bots. La altura y la inclinación salen del mismo piso que pisan los corredores, incluido el peralte; antes usaban la línea central y por eso se veían flotando. Un coche golpeado ya choca contra muros y barandales. Modelos a 10,000, 4,200 y 1,300 triángulos según la distancia: el de lejos tenía 640 y se veía aplastado.
+
+**Bots atorados.** Si un bot queda pegado a un coche parado, mete reversa una vez y lo rodea; si no sale, se le rescata con la misma regla que al jugador.

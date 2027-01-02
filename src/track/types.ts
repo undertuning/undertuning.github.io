@@ -46,6 +46,8 @@ export class Camino {
     const q = Math.max(0, Math.min(this.n - 1.0001, s / this.paso)), i = Math.floor(q), j = i + 1, t = q - i, { X, Y, Z, A, K } = this;
     const yaw = A[i] + (A[j] - A[i]) * t; o.x = X[i] + (X[j] - X[i]) * t - Math.cos(yaw) * d; o.y = Y[i] + (Y[j] - Y[i]) * t; o.z = Z[i] + (Z[j] - Z[i]) * t + Math.sin(yaw) * d; o.yaw = yaw; o.k = K[i] + (K[j] - K[i]) * t; return o;
   }
+  /** Solo la altura en s. */
+  alto(s: number) { const q = Math.max(0, Math.min(this.n - 1.0001, s / this.paso)), i = Math.floor(q); return this.Y[i] + (this.Y[i + 1] - this.Y[i]) * (q - i); }
   /** Solo la curvatura en s. */
   curva(s: number) { const q = Math.max(0, Math.min(this.n - 1.0001, s / this.paso)), i = Math.floor(q); return this.K[i] + (this.K[i + 1] - this.K[i]) * (q - i); }
   /** Proyección; con pista previa busca solo alrededor. La altura desempata donde el camino pasa sobre sí mismo. */

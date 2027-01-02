@@ -1,0 +1,17 @@
+// Piezas del garaje y motores: node garaje.mjs <carpeta con los .glb> [id,id]
+// Salida: public/garaje/<id>.bin (cabecera + posición mm, normal con sombra propia, uv, índices; los motores llevan un segundo nivel para el cofre) y <id>.webp
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'; import sharp from 'sharp'; import { lee } from './lee.mjs'; import { filos, i16, ind, simplifica, sombra, suelda, u16 } from './malla.mjs';
+/** alto en metros, triángulos, giro para que el frente mire a +z, tamaño de textura */
+const P = {
+  banco: { h: 2.35, n: 8000, g: -90, t: 1024 }, estante: { h: 2.5, n: 9000, g: -90, t: 1024 }, elevador: { h: 3.3, n: 5500, g: 0, t: 768 }, compresor: { h: 1.15, n: 8000, g: -90, t: 768 }, exhibidor: { h: 2.35, n: 8500, g: -90, t: 1024 }, grua: { h: 2.25, n: 8500, g: 0, t: 1024 },
+  motor_l4: { h: 0.78, n: 24000, g: 0, t: 1024, motor: 1 }, motor_l6: { h: 0.8, n: 24000, g: 0, t: 1024, motor: 1 }, motor_v8: { h: 0.82, n: 24000, g: 180, t: 1024, motor: 1 }, motor_rotativo: { h: 0.82, n: 24000, g: 180, t: 1024, motor: 1 },
+};
+const src = process.argv[2], solo = process.argv[3]?.split(','), out = new URL('../../public/garaje/', import.meta.url).pathname; mkdirSync(out, { recursive: true }); const F = existsSync(`${out}fichas.json`) ? JSON.parse(readFileSync(`${out}fichas.json`)) : {};
+for (const [id, c] of Object.entries(P)) { if (solo && !solo.includes(id)) continue;
+  const g0 = await lee(`${src}/${id}.glb`), a = (c.g * Math.PI) / 180, C = Math.cos(a), S = Math.sin(a), L = [9, 9, 9], H = [-9, -9, -9], p = g0.pos; for (let i = 0; i < p.length; i += 3) { const [x, z] = [p[i], p[i + 2]]; p[i] = x * C + z * S; p[i + 2] = -x * S + z * C; for (let k = 0; k < 3; k++) { L[k] = Math.min(L[k], p[i + k]); H[k] = Math.max(H[k], p[i + k]); } }
+  const e = c.h / (H[1] - L[1]); for (let i = 0; i < p.length; i += 3) { p[i] = (p[i] - (L[0] + H[0]) / 2) * e; p[i + 1] = (p[i + 1] - L[1]) * e; p[i + 2] = (p[i + 2] - (L[2] + H[2]) / 2) * e; }
+  const g = suelda(p, g0.idx, g0.uv, 5000), oc = suelda(p, g0.idx, null, 1000), oi = simplifica(oc, 1400, 0.2), B = [], cab = { l: [] }; const niv = c.motor ? [[c.n, 80], [5200, 80]] : [[c.n, 62]];
+  for (const [n, ang] of niv) { const m = filos(g, simplifica(g, n, 0.03, 0.6), ang), s = sombra(m, oc, oi, c.motor ? 0.35 : 0.8, 28, 0.012 * c.h); const na = Buffer.alloc((m.pos.length / 3) * 4); for (let i = 0; i < s.length; i++) { na.writeInt8(m.nor[i * 3], i * 4); na.writeInt8(m.nor[i * 3 + 1], i * 4 + 1); na.writeInt8(m.nor[i * 3 + 2], i * 4 + 2); na.writeInt8(Math.round(s[i] / 2.008), i * 4 + 3); } const q = i16(m.pos, 1000), v = m.pos.length / 3; if (v > 65535) throw new Error(id); B.push(q.length % 4 ? Buffer.concat([q, Buffer.alloc(2)]) : q, na, u16(m.uv), ind(m.idx)); cab.l.push([v, m.idx.length]); }
+  const bin = Buffer.concat([Buffer.from(JSON.stringify(cab).padEnd(80)), ...B]), w = await sharp(g0.color).resize(c.t, c.t, { kernel: 'lanczos3' }).webp({ quality: 80, effort: 6 }).toBuffer(); writeFileSync(`${out}${id}.bin`, bin); writeFileSync(`${out}${id}.webp`, w);
+  F[id] = { w: +((H[0] - L[0]) * e).toFixed(3), h: c.h, d: +((H[2] - L[2]) * e).toFixed(3) }; console.log(id.padEnd(15), cab.l.map(([v, i]) => `${v}v/${i / 3}t`).join(' '), `${Math.round(bin.length / 1024)}+${Math.round(w.length / 1024)} KB`, JSON.stringify(F[id])); }
+writeFileSync(`${out}fichas.json`, JSON.stringify(F));

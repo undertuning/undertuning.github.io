@@ -8,7 +8,7 @@ import { p16, tex, uvs } from './modelos';
  * y cada defensa, la de serie o una nueva, es su propio archivo con la misma orilla. Por eso reemplaza y no se encima.
  */
 export interface Parte { pos: Float32Array; uvl: Float32Array; idx: Uint16Array; niveles: [number, number][]; /** Solo las nuevas traen textura; la de serie usa la del coche. */ color?: Texture; masc?: Texture; /** Luz media de su zona pintada. */ ref: number; /** Puntas de escape: x, y, z, radio, giro. */ bocas?: [number, number, number, number, number?][]; /** Placa: altura y z. */ placa?: [number, number] }
-export const CORTADOS = new Set(['kaiju_gt', 'ronin_s', 'shogun_evo']);
+export const CORTADOS = new Set(['kaiju_gt', 'ronin_s', 'shogun_evo', 'bufalo_69', 'kuro_gt', 'sakura_r', 'kitsune_h', 'cometa_67']);
 export const LADO = { defensaDelantera: 'del', defensaTrasera: 'tra' } as const;
 export type Defensa = keyof typeof LADO;
 export const esDefensa = (s: Slot): s is Defensa => s in LADO;

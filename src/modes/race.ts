@@ -42,7 +42,7 @@ export class Carrera {
       if (this.t >= 0) { this.estado = 'corriendo'; this.t = 0; }
     }
     const corre = this.estado !== 'cuenta', quieto = INPUT0(), sims = this.sims;
-    this.jauria.gracia = Math.max(0, this.jauria.gracia - dt); this.trafico.step(dt, !corre); if ((this.tRep += dt) > 0.5) { this.tRep = 0; this.trafico.restaura(this.corredores.filter((c) => c === this.yo || (c.fin === null && !c.fuera)).map((c) => c.sim)); }
+    this.jauria.gracia = Math.max(0, this.jauria.gracia - dt); this.trafico.step(dt, !corre, sims); if ((this.tRep += dt) > 0.5) { this.tRep = 0; this.trafico.restaura(this.corredores.filter((c) => c === this.yo || (c.fin === null && !c.fuera)).map((c) => c.sim)); }
     for (const c of this.corredores) {
       let i = c.bot ? c.bot.step(dt, c.avance, this.trafico, sims, c.avance - this.yo.avance) : inp;
       if (!corre) { i = { ...quieto, freno: 0, mano: true }; if (c.bot) c.bot.atorado = 0; } else if (c.fin !== null) i = { steer: i.steer, gas: 0, freno: c.sim.vel > 4 ? 0.75 : 0, mano: false };
