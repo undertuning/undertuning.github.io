@@ -7,5 +7,5 @@ const s = structuredClone(DEFAULT_SETUP), P = s.piezas; P.carroceria = 'auto_' +
 await cargaCoche(s, true); const e = new Scene(); if (!mini) e.background = new Color(0x3a3344); const m = new CarModel(s, q.has('ligero')); m.setNoche(0); if (q.get('lod') === '2') m.detalle(2); e.add(m.root, new LucesCoche('garaje')); e.environment = entorno(r, 'garaje'); e.environmentIntensity = 1.3;
 if (mini) { m.body.visible = m.shadow.visible = m.pisa.visible = m.beam.visible = m.glow.visible = false; m.ruedas.count = 1; m.disF.visible = m.pin.visible = false; }
 const c = new PerspectiveCamera(mini ? 7.2 : 24, W / H, 0.05, 60), z = m.rz[0], x = m.rx[0]; if (mini) { c.position.set(x + 5.4, 0.62, z + 1.5); c.lookAt(x + 0.02, m.ry, z); } else { c.position.set(x + +(q.get('cx') ?? 1.75), 0.62, z + +(q.get('cz') ?? 1.1)); c.lookAt(x, 0.36, z - 0.06); }
-r.render(e, c); r.render(e, c); window.ready = true;
+if (q.has('pon')) m.update(0, 0, 0, [true, false, true, false], 0, 0); r.render(e, c); r.render(e, c); window.ready = true;
 </script>

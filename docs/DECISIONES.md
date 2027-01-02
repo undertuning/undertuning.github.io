@@ -184,3 +184,17 @@ GitHub Pages solo sirve archivos: no hay salas, presencia ni pagos reales. `src/
 **Tráfico que maneja.** Cada coche civil tiene un carácter (tranquilo, cortés, distraído o bravo), fijado por la semilla de la carrera. Se orilla si lo alcanzas, hace fila, cambia de carril con direccional y los bravos se te cierran, siempre con aviso y solo si queda tiempo para esquivarlos. Reacciona igual al jugador y a los bots. La altura y la inclinación salen del mismo piso que pisan los corredores, incluido el peralte; antes usaban la línea central y por eso se veían flotando. Un coche golpeado ya choca contra muros y barandales. Modelos a 10,000, 4,200 y 1,300 triángulos según la distancia: el de lejos tenía 640 y se veía aplastado.
 
 **Bots atorados.** Si un bot queda pegado a un coche parado, mete reversa una vez y lo rodea; si no sale, se le rescata con la misma regla que al jugador.
+
+## 0.14.0
+
+- **Cierre de carrera.** Al cruzar la meta corre `RaceView.remata`: cuatro tomas si ganas (poste fijo en cámara lenta, cofre hacia atrás, costado a ras de llanta y vuelta con derrape) y dos si no. Un toque lo salta; con "reducir movimiento" no sale. `Carrera.cierra()` congela la tabla en ese instante, quita el tráfico y apaga los choques contigo, así el festejo no cambia tiempos ni daña el coche. Los rivales que no habían llegado salen con ≈ porque su tiempo es estimado.
+- **Resultados.** Hoja nueva: lugar, tiempo, tabla con el coche de cada quien y cuatro datos. Los botones quedan siempre a la vista. La miniatura trae el color de serie del coche, no tu pintura.
+- **Letreros de curva.** `track/flechas.ts`: una malla instanciada por pieza y una textura con tres cuadros para que corra la luz. Se tumban al tocarlos a más de 25 km/h. Es solo dibujo: están pegados al muro y no cambian choque ni tiempos.
+- **Minimapa.** Redondo, gira con el coche, pinta los próximos 330 m de ruta y el aro marca el avance. Rosa: va adelante; morado: va atrás.
+- **Fibra de carbono.** Se pidió con piezas de Flow y Tripo. Quedó como tejido trazado en el shader sobre la posición de la lámina (`car/fibra.ts`): sirve en los nueve coches, no gasta créditos ni descarga, y se ve nítido de cerca. Lo que no da es formas nuevas de cofre.
+- **Coches por código.** Salieron Kitsune S y Torii R. Un guardado con ellos pasa a Ronin S. También salieron piezas que solo ellos usaban (cofres, alerones, focos, escapes): varias estaban en paquetes y en el día 6 de la racha y en los demás coches no se veían. Los paquetes ahora traen cosas que sí se ven.
+- **Mallas.** `tools/autos/tapa.mjs` cierra hoyos chicos, `repasa.mjs` pinta lo que conservaba el color original fuera de la máscara y `tools/piezas/acorta.mjs` mete la defensa trasera del Ronin S. Orden: convierte, defensas, faldones, repasa, tapa, acorta.
+- **Calaveras y tintes.** Un dibujo por coche; la del Sakura R une los dos lados con una tira. Tinte negro ahumado adelante y atrás.
+- **Ponchadura.** La goma se desprende y el coche rueda en el rin. La física ya era esa; cambió el dibujo.
+- **Estreno.** `ESTRENO = false` esconde la racha de 15 días, el Raijin X y los faldones hasta anunciarlos.
+

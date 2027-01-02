@@ -12,7 +12,7 @@ import { lee as leeTripo } from '../piezas/lee.mjs';
 const A = {
   ronin_s: { l: 4.45, pl: 0.108, p: [200, 203, 215], tol: 46, del: [[0.09, 0.152, 0.132, 0.168, 'claro']], tra: [[0.08, 0.15, 0.152, 0.178, 'rojo']] },
   bufalo_69: { l: 4.75, pl: 0.119, p: [236, 78, 22], tol: 70, del: [[0.098, 0.17, 0.122, 0.158, 'claro']], tra: [[0.05, 0.165, 0.138, 0.162, 'oscuro']] },
-  kuro_gt: { l: 4.5, pl: 0.107, p: [34, 34, 36], tol: 20, del: [[0.07, 0.175, 0.117, 0.152, 'medio']], tra: [[0.05, 0.158, 0.145, 0.172, 'todo']], limpia: [[-0.025, 0.025, 0.168, 0.2, -1]] },
+  kuro_gt: { l: 4.5, pl: 0.107, p: [34, 34, 36], tol: 20, del: [[0.07, 0.175, 0.117, 0.152, 'medio']], tra: [[0.05, 0.158, 0.145, 0.172, 'todo']], limpia: [[-0.025, 0.025, 0.168, 0.2, -1], [-0.045, 0.045, 0.145, 0.169, -1]] },
   sakura_r: { l: 4.35, pl: 0.114, p: [250, 180, 12], tol: 75, del: [[0.11, 0.185, 0.112, 0.132, 'gris']], tra: [[0.08, 0.2, 0.162, 0.2, 'oscuro']] },
   kaiju_gt: { l: 4.5, pl: 0.115, p: [27, 143, 203], tol: 70, del: [[0.085, 0.172, 0.12, 0.156, 'gris']], tra: [[0.072, 0.178, 0.158, 0.2, 'rojo']] },
   kitsune_h: { l: 4.05, pl: 0.203, p: [96, 200, 52], tol: 75, del: [[0.1, 0.205, 0.142, 0.192, 'gris']], tra: [[0.125, 0.21, 0.16, 0.245, 'rojo']], limpia: [[-0.02, 0.02, 0.2, 0.235, 1], [-0.012, 0.012, 0.222, 0.245, -1]] },
@@ -65,15 +65,15 @@ for (const [id, c] of Object.entries(A)) { if (SOLO && !SOLO.includes(id)) conti
   else for (let i = 0; i < N * N; i++) { const o = i * 3, x = T[o], y = T[o + 1], z = T[o + 2]; if (x !== x) continue;
     // Ronin: Tripo dejó el faro impreso sobre la tapa del cofre; ahí va pintura lisa. Kuro: cofre parejo, sin manchas
     if (id === 'ronin_s' && nm[i] > 0.6 && z > 0.362 && z < 0.462 && y > 0.125 && Math.abs(x) > 0.08 && Math.abs(x) < 0.162) for (let k = 0; k < 3; k++) col[o + k] = tapa[k];
-    const cofre = id === 'kuro_gt' && nm[i] > 0.5 && z > 0.12 && y > 0.13 && y < 0.19 && lum(o) < 95; if (cofre) for (let k = 0; k < 3; k++) col[o + k] = pin[k] * 0.8 + clamp(col[o + k], pin[k] * 0.7, pin[k] * 1.4) * 0.2;
+    const trasTapa = id === 'ronin_s' && z > 0.325 && z < 0.404 && Math.abs(x) > 0.075 && Math.abs(x) < 0.17 && y > 0.124 && nm[i] > 0.2; if (trasTapa) for (let k = 0; k < 3; k++) col[o + k] = tapa[k]; const cofre = id === 'kuro_gt' && nm[i] > 0.5 && z > 0.12 && y > 0.13 && y < 0.19 && lum(o) < 95; if (cofre) for (let k = 0; k < 3; k++) col[o + k] = pin[k] * 0.8 + clamp(col[o + k], pin[k] * 0.7, pin[k] * 1.4) * 0.2;
     for (const q of c.limpia ?? []) if (x > q[0] && x < q[1] && y > q[2] && y < q[3] && z * q[4] > (q[4] > 0 ? 0.2 : 0.42) && !(id === 'kitsune_h' && q[4] > 0 && lum(o) < 30)) { const t = id === 'kitsune_h' && q[4] > 0 ? [22, 23, 25] : pin; for (let k = 0; k < 3; k++) col[o + k] = t[k]; }
     // distancia tolerante a sombras: compara también contra la pintura oscurecida
     const L = lum(o) / (pin[0] * 0.3 + pin[1] * 0.59 + pin[2] * 0.11), kk = clamp(L, 0.55, 1.2), e = Math.hypot(col[o] - pin[0] * kk, col[o + 1] - pin[1] * kk, col[o + 2] - pin[2] * kk), bajo = y < 0.045 && nm[i] < -0.6; let p = bajo ? 0 : clamp((c.tol - e) / (c.tol * 0.45), 0, 1), luz = 0, v = 0;
     if (id === 'kuro_gt' && (L < 0.6 || L > 1.55 || y < 0.032)) p = 0; if (id === 'ronin_s' && L < 0.62) p = 0;
     const ax = Math.abs(x); for (const q of z > 0.3 ? c.del : z < -0.36 ? c.tra : []) if (ax > q[0] && ax < q[1] && y > q[2] && y < q[3] && regla[q[4]](o) && !(id === 'ronin_s' && nm[i] > 0.45 && z > 0.3) && (q[4] === 'todo' || p < 0.5 || id === 'ronin_s')) luz = 1;
-    if (luz) p = 0; else if (y > 0.185 && gris(o) < 26 && lum(o) > 52 && lum(o) < 128 && p < 0.4 && ax < 0.19 && z < 0.24 && z > -0.47) v = 1; if (v) p = 0;
+    if (luz) p = 0; else if (y > 0.185 && gris(o) < 26 && lum(o) > 52 && lum(o) < 128 && p < 0.4 && ax < 0.19 && z < 0.24 && z > -0.47) v = 1; if (id === 'kuro_gt' && ax > 0.1 && ax < 0.172 && y > 0.199 && y < 0.247 && z > -0.185 + (y - 0.199) * 0.8 && z < 0.02 - (y - 0.199) * 1.7 && nm[i] < 0.6) v = 1; if (v) p = 0;
     if (id === 'bufalo_69' && col[o] > col[o + 1] * 1.32 && col[o] - col[o + 2] > 40 && col[o] > 62) p = Math.max(p, clamp((col[o] / col[o + 1] - 1.32) / 0.25, 0, 1)); // naranja con luz o sombra horneada: sigue siendo pintura
-    if (cofre && !luz && !v) p = 1;
+    if ((cofre || trasTapa) && !luz && !v) p = 1;
     M[o] = p * 255; M[o + 1] = luz * 255; M[o + 2] = v * 255; cnt[0] += p; cnt[1] += luz; cnt[2] += v; }
   // focos: el juego los dibuja con su contorno exacto (src/car/focos.json). Aquí adentro queda oscuro y liso, y la orilla sucia toma lo que tiene al lado
   for (const [lado, sz] of [['del', 1], ['tra', -1]]) { const q = FOCOS[id][lado], sd = (x, y, z) => { let d = 9; if (q.p) { d = -9; for (let i = 0; i < q.p.length; i++) { const a = q.p[i], b = q.p[(i + 1) % q.p.length], ex = b[0] - a[0], ey = b[1] - a[1], l = Math.hypot(ex, ey); d = Math.max(d, ((x - a[0]) * ey - (y - a[1]) * ex) / l); } d = Math.max(d, q.z - z * sz); } for (const c0 of [q.a, q.b]) if (c0) d = Math.min(d, Math.hypot(x - c0[0], y - c0[1]) - c0[2]); return d; };

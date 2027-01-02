@@ -2,7 +2,7 @@ import raw from './catalog.json';
 
 export const SLOTS = [
   'carroceria', 'pintura', 'vinil', 'defensaDelantera', 'defensaTrasera', 'faldones', 'cofre', 'spoiler', 'espejos', 'rines', 'colorRines',
-  'llantas', 'focosDelanteros', 'focosTraseros', 'tinteFocos', 'tinteTraseros', 'vidrios', 'escape', 'neon', 'matricula', 'motor', 'flama', 'frenos', 'caliper', 'cara',
+  'llantas', 'focosDelanteros', 'focosTraseros', 'tinteFocos', 'tinteTraseros', 'vidrios', 'escape', 'neon', 'matricula', 'motor', 'flama', 'frenos', 'caliper', 'cara', 'tejido',
 ] as const;
 export type Slot = (typeof SLOTS)[number];
 export const CATEGORIAS = ['Coche', 'Pintura', 'Vinilos', 'Rines', 'Llantas', 'Frenos', 'Ajuste', 'Motor', 'Escape', 'Llamas', 'Defensas', 'Faldones', 'Spoilers', 'Cofres', 'Fibra de carbono', 'Vidrios', 'Focos', 'Neón', 'Matrícula'] as const;

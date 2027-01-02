@@ -29,7 +29,7 @@ export class GarageScene {
     luz.pon(0, 6.5, 0, [1, 0.82, 0.62], 1.25, 12); luz.pon(5, 6, 6, [1, 0.7, 0.45], 0.8, 10); luz.pon(-5, 6, -6, [0.5, 0.6, 1], 0.7, 10);
     const mw = worldMaterial(), me = worldMaterial(true, 0.85), mg = groundMaterial({ wet: true }), mh = haloMaterial(); this.mats = [mw, me, mg, mh]; fac.setGround(() => 0); for (const b of [fac, w, g]) b.bake(luz.hornea);
     const fg = fac.geometry(), a = new Mesh(fg, mw), e = new Mesh(fg, me); e.renderOrder = -2; const p = new Mesh(g.geometry(), mg); p.renderOrder = -1; const h = new Mesh(hl.geometry(), mh); h.renderOrder = 5; this.group.add(a, e, new Mesh(w.geometry(), mw), p, h);
-    this.suelta = amuebla(this.group, luz); this.auto = new CarModel(setup); this.auto.setNoche(0); this.giro.add(this.auto.root, this.espejo); this.giro.rotation.y = 0.65; this.group.add(this.giro, this.fuego.malla); this.refleja();
+    this.suelta = amuebla(this.group, luz); this.auto = new CarModel(setup); this.auto.setNoche(0); this.auto.alRas(); this.giro.add(this.auto.root, this.espejo); this.giro.rotation.y = 0.65; this.group.add(this.giro, this.fuego.malla); this.refleja();
   }
   /** El reflejo es el mismo coche con Y invertida debajo del piso translúcido. */
   private refleja() { this.espejo.clear(); const c = this.auto.root.clone(true); c.scale.y = -1; c.position.y = -0.03; const fuera: Object3D[] = []; c.traverse((o) => { const m = o as Mesh; if (m.isMesh) { m.renderOrder = -2; if ((m.material as { depthWrite?: boolean }).depthWrite === false) fuera.push(o); } }); fuera.forEach((o) => o.removeFromParent()); this.espejo.add(c); }
@@ -40,14 +40,14 @@ export class GarageScene {
   private async ponMotor() {
     const id = `motor_${piezaDe(this.auto.setup, 'motor').forma!}` as PiezaTaller, n = ++this.nMotor; let m; try { m = await bajaPieza(id); } catch { return; } if (n !== this.nMotor || !this.quiere) return;
     if (!this.cof) { this.cof = this.auto.cofre(); if (!this.cof) return; this.cof.pon(0); } if (this.motorId === id && this.motor?.parent === this.cof.lugar) return;
-    this.motor?.removeFromParent(); this.mMotor?.dispose(); this.mMotor = materialTaller(m.map, this.luces, { brillo: 0.5, claro: 0.92, corte: 0.26 }); this.motor = new Mesh(m.lod[0], this.mMotor); const q = this.cof.hueco, M = MEDIDA[id], e = Math.min((q.x * 2 * 0.8) / M.w, ((q.z1 - q.z0) * 1.14) / M.d, 1.22); this.motor.scale.setScalar(e); this.motor.position.set(0, q.y - 0.035 - M.h * e, (q.z0 + q.z1) / 2); this.cof.lugar.add(this.motor); this.motorId = id; this.baja = 1; this.refleja();
+    this.motor?.removeFromParent(); this.mMotor?.dispose(); this.mMotor = materialTaller(m.map, this.luces, { brillo: 0.5, claro: 0.92, corte: 0.26 }); this.motor = new Mesh(m.lod[0], this.mMotor); const q = this.cof.hueco, M = MEDIDA[id], e = Math.min((q.x * 2 * 0.8) / M.w, ((q.z1 - q.z0) * 1.14) / M.d, 1.22); this.motor.scale.setScalar(e); this.motor.position.set(0, q.y - 0.035 - M.h * e, (q.z0 + q.z1) / 2 + 0.02); this.cof.lugar.add(this.motor); this.motorId = id; this.baja = 1; this.refleja();
   }
   private cierraYa() { if (!this.cof) return; this.cof.cierra(); this.cof = null; this.motorId = ''; }
   private mueveCofre(dt: number) {
     const c = this.cof; if (!c) return; if (this.baja > 0) { this.baja = Math.max(0, this.baja - dt * 2.2); const b = this.baja; c.lugar.position.y = b * b * 0.55; } if (this.motor) this.motor.visible = c.k > 0.05;
     const m = this.quiere && this.motor ? 1 : 0; if (c.k !== m) { c.pon(Math.max(0, Math.min(1, c.k + Math.sign(m - c.k) * dt * 1.5))); if (!m && c.k === 0) this.cierraYa(); this.refleja(); }
   }
-  pon(s: Setup) { const ab = !!this.cof; this.cierraYa(); this.auto.apply(s); this.auto.update(0, 0, 0, [false, false, false, false], 0, 0); this.auto.setNoche(0); this.refleja(); if (ab && this.quiere) { void this.ponMotor().then(() => { this.cof?.pon(1); this.refleja(); }); } }
+  pon(s: Setup) { const ab = !!this.cof; this.cierraYa(); this.auto.apply(s); this.auto.alRas(); this.auto.update(0, 0, 0, [false, false, false, false], 0, 0); this.auto.setNoche(0); this.refleja(); if (ab && this.quiere) { void this.ponMotor().then(() => { this.cof?.pon(1); this.refleja(); }); } }
   /** Escupe fuego por el escape al probar motor, escape o color de llama. */
   llama(k: number) { if (!this.cola.length) { let t = 0; for (let i = 0; i < 2 + Math.round(k * 2); i++) { this.cola.push(t); t += 0.08 + Math.random() * 0.13; } } this.cf.set(piezaDe(this.auto.setup, 'flama').color!); }
   /** Gira con suavidad hasta mostrar un lado del coche. */

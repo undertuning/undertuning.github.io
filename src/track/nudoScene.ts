@@ -1,3 +1,4 @@
+import type { Letrero } from './flechas';
 import { BufferAttribute, Group, Matrix4, Mesh, PerspectiveCamera, Scene, ShaderMaterial, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three';
 import { env, groundMaterial, haloMaterial, worldMaterial } from '../game/materials';
 import { L, MeshBuilder, RGB, V3, hex, mul } from '../game/meshbuilder';
@@ -23,7 +24,7 @@ interface Celda { fac: MeshBuilder; prop: MeshBuilder; piso: MeshBuilder; halo: 
 export class NudoScene implements Escena3D {
   group = new Group(); luces = new Luces((nx, ny, nz, _y, o) => ambiente(nx, ny, nz, 2, o)); vista = 185; espejoOn = true; radioEspejo = 125;
   private cielo = new Cielo('noche', LUNA, TONO.luna); private celdas: { g: Group; x: number; z: number; e: Mesh | null }[] = []; private mats: ShaderMaterial[] = []; private M = new Map<string, Celda>();
-  urb = new Urbano(); private postes: { s: number; lado: number; p: V3; yaw: number }[] = [];
+  letreros: Letrero[] = []; urb = new Urbano(); private postes: { s: number; lado: number; p: V3; yaw: number }[] = [];
   constructor() { this.niebla(); this.group.add(this.cielo, this.urb.group); }
   clima: Clima = 'luna'; /** Aplica el clima y cambia el cielo si hace falta. */
   niebla(c: Clima = this.clima) { if (c !== this.clima) { this.cielo.suelta(); this.group.remove(this.cielo); this.cielo = new Cielo('noche', LUNA, TONO[c]); this.group.add(this.cielo); this.clima = c; } aplicaClima(c); }
@@ -103,9 +104,8 @@ export class NudoScene implements Escena3D {
     // farolas de las calles que cruzan
     for (const q of cruces()) for (let s = 14; s < q.camino.largo; s += 34) { const e = Math.round(s / 34) % 2 ? 1 : -1, m = q.camino.en(s, e * 9.3); if (cercaOtra(m.x, m.z, 1e9, 1, m.y - 3) < 13 || (!q.alto && cercaOtra(m.x, m.z, 1e9, 1) < 14 && s > 180 && s < 240)) continue; this.farola(m.x, m.y, m.z, Math.cos(m.yaw) * e, -Math.sin(m.yaw) * e, 7); }
     // flechas en el lado de afuera de cada curva
-    const N: RGB = [1, 0.62, 0.16], K: RGB = [0.12, 0.1, 0.17]; for (let s = 20; s < NUDO.FIN; s += 13) {
-      const k = c.curva(s + 6); if (Math.abs(k) < 0.0085) continue; const e = k > 0 ? 1 : -1, m = c.en(s), d = e * (pared(m.y) - 0.42), p = this.P(c, s, d), b = this.cel(p[0], p[2]).prop; b.place(p[0], p[1], p[2], m.yaw + Math.PI - e * 0.5); b.box(0, 1.75, 0, 1.75, 1.35, 0.14, K); for (const x of [-0.6, 0.6]) b.box(x, 0.6, -0.02, 0.1, 1.2, 0.1, K);
-      const X = (u: number, v: number): V3 => [-e * u, 1.75 + v, 0.085]; for (const g of [1, -1]) { const F = [X(-0.5, g * 0.52), X(0, g * 0.52), X(0.56, 0), X(0.06, 0)]; b.quad(F[0], F[1], F[2], F[3], N, L.EMIS); b.quad(F[3], F[2], F[1], F[0], N, L.EMIS); } b.reset(); this.luces.pon(p[0], p[1] + 1.8, p[2], N, 0.35, 6);
+    const N: RGB = [1, 0.62, 0.16]; for (let s = 20; s < NUDO.FIN; s += 13) {
+      const k = c.curva(s + 6); if (Math.abs(k) < 0.0085) continue; const e = k > 0 ? 1 : -1, m = c.en(s), d = e * (pared(m.y) - 0.42), p = this.P(c, s, d); this.letreros.push({ x: p[0], y: p[1], z: p[2], yaw: m.yaw + Math.PI - e * 0.5, dir: -e as 1 | -1, t: 0.84 }); this.luces.pon(p[0], p[1] + 1.8, p[2], N, 0.35, 6);
     }
     // letreros que saludan antes de cada puente
     for (const s of [118, 2160]) { const m = c.en(s), b = this.cel(m.x, m.z); b.prop.place(m.x, m.y, m.z, m.yaw); torii(b.prop, pared(m.y) + 0.35, 8.2); b.prop.reset(); for (const d of [-9, -3, 3, 9]) for (const f of [-3, 3]) { const p = this.P(c, s + f, d, 1.2 + (9 - Math.abs(d)) * 0.5); this.luces.pon(p[0], p[1], p[2], [1, 0.55, 0.34], 0.85, 10); } }

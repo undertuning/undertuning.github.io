@@ -1,0 +1,11 @@
+<!doctype html><meta charset=utf-8><base href="/"><body style="margin:0"><canvas id=c></canvas><script type=module>
+// Plano de un coche ya convertido, con cuadrícula en unidades del modelo (largo = 1): ?auto=ronin_s&v=arriba|lado|frente
+import * as T from 'three'; import { CarModel } from '/src/car/carModel.ts'; import { DEFAULT_SETUP, normaliza } from '/src/tuning/setup.ts'; import { cargaCoche } from '/src/car/carga.ts'; import { modelo } from '/src/car/modelos.ts'; import { cargarManifest } from '/src/car/glb.ts';
+const q=new URLSearchParams(location.search),id=q.get('auto'),v=q.get('v')??'arriba';await cargarManifest();const s=structuredClone(DEFAULT_SETUP);Object.assign(s.piezas,{carroceria:'auto_'+id,pintura:'paint_plata',neon:'neon_apagado'});const S=normaliza(s);await cargaCoche(S,true);const m=new CarModel(S),Lg=modelo(id).f.largo;
+const r=new T.WebGLRenderer({canvas:c,antialias:true,preserveDrawingBuffer:true}),N=(k,d)=>+(q.get(k)??d),a0=N('a0',v==='frente'?-.25:-.52),a1=N('a1',v==='frente'?.25:.52),b0=N('b0',v==='arriba'?-.25:0),b1=N('b1',v==='arriba'?.25:.32),W=1300,H=Math.round(W*(b1-b0)/(a1-a0));r.setSize(W,H);
+const e=new T.Scene();e.background=new T.Color(0x667788);e.add(new T.HemisphereLight(0xffffff,0x8888aa,2.4));const d=new T.DirectionalLight(0xffffff,2);d.position.set(2,4,1);e.add(d);e.add(m.root);
+const k=new T.OrthographicCamera(a0*Lg,a1*Lg,b1*Lg,b0*Lg,.01,40);if(v==='arriba'){k.position.set(0,15,0);k.up.set(1,0,0);k.lookAt(0,0,0)}else if(v==='lado'){k.position.set(-15,0,0);k.lookAt(0,0,0)}else{k.position.set(0,0,15);k.lookAt(0,0,0)}
+r.render(e,k);const o=document.createElement('canvas');o.width=W;o.height=H;o.style.cssText='position:absolute;left:0;top:0';document.body.append(o);const t=o.getContext('2d');t.font='12px sans-serif';const X=a=>(a-a0)/(a1-a0)*W,Y=b=>(b1-b)/(b1-b0)*H;
+for(let i=-60;i<=60;i++){const a=i*.02,g=i%5===0;t.strokeStyle=g?'rgba(255,40,40,.8)':'rgba(0,0,0,.3)';t.beginPath();t.moveTo(X(a),0);t.lineTo(X(a),H);t.moveTo(0,Y(a));t.lineTo(W,Y(a));t.stroke();t.fillStyle='#ff0';if(a>a0&&a<a1)t.fillText(a.toFixed(2),X(a)+2,12);if(a>b0&&a<b1)t.fillText(a.toFixed(2),2,Y(a)-2)}
+t.fillStyle='#0f0';t.font='20px sans-serif';t.fillText(id+' largo '+Lg.toFixed(2),40,H-10);window.ready=true;
+</script>

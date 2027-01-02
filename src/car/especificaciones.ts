@@ -16,10 +16,9 @@ export const ESPECIFICACIONES: Record<string, Especificacion & { tipo: string }>
   auto_bufalo_69: { tipo: 'Músculo: mucha fuerza, poco freno', vmax: 1.005, acel: 1.09, freno: 0.89, agarre: 0.96, derrape: 1.25 },
   auto_cometa_67: { tipo: 'La punta más alta', vmax: 1.025, acel: 0.97, freno: 0.92, agarre: 0.965, derrape: 1.1 },
   auto_raijin_x: { tipo: 'Cupé japonés, parejo en todo', vmax: 1.008, acel: 1, freno: 1, agarre: 1, derrape: 1.2 },
-  body_kitsune: { tipo: 'Base neutra para armar a tu gusto', vmax: 1, acel: 1, freno: 1, agarre: 1, derrape: 1 },
-  body_torii: { tipo: 'Cuadrado y firme', vmax: 1.005, acel: 0.98, freno: 1.05, agarre: 1.005, derrape: 0.85 },
 };
-export const especificacion = (carroceria: string) => ESPECIFICACIONES[carroceria] ?? ESPECIFICACIONES.body_kitsune;
+const NEUTRO = { tipo: '', vmax: 1, acel: 1, freno: 1, agarre: 1, derrape: 1 };
+export const especificacion = (carroceria: string) => ESPECIFICACIONES[carroceria] ?? NEUTRO;
 
 export interface Ficha { vmax: number; a100: number; freno: number; agarre: number; derrape: number }
 const PLANA = { suelo: () => ({ h: 0, borde: false }), colisiona() {} } as unknown as Track, hechas = new Map<string, Ficha>();

@@ -17,8 +17,8 @@ export const BOTS: Participante[] = ([
   ['Mara Diésel', 'MARA', 0.8, { carroceria: 'auto_kuro_gt', pintura: 'paint_fabrica', rines: 'rin_fabrica', colorRines: 'rincolor_fabrica', neon: 'neon_rojo', vinil: 'vinil_nada', vidrios: 'vidrio_medio', tinteFocos: 'tinte_foco_blanco', tinteTraseros: 'tinte_tra_rojo' }],
   ['Teo Guardarriel', 'TEO', 0.45, { carroceria: 'auto_bufalo_69', pintura: 'paint_fabrica', rines: 'rin_fabrica', colorRines: 'rincolor_fabrica', neon: 'neon_naranja', vinil: 'vinil_nada', vidrios: 'vidrio_medio', tinteFocos: 'tinte_foco_blanco', tinteTraseros: 'tinte_tra_rojo' }],
   ['Ximena Croma', 'XIME', 0.78, { carroceria: 'auto_cometa_67', pintura: 'paint_fabrica', rines: 'rin_fabrica', colorRines: 'rincolor_fabrica', neon: 'neon_morado', vinil: 'vinil_nada', vidrios: 'vidrio_medio', tinteFocos: 'tinte_foco_blanco', tinteTraseros: 'tinte_tra_rojo' }],
-  ['Rulo Banqueta', 'RULO', 0.5, { carroceria: 'body_torii', pintura: 'paint_rojo', neon: 'neon_magenta', spoiler: 'spoiler_cola', vinil: 'vinil_mitad' }],
-  ['Dafne Octano', 'DAFNE', 0.83, { carroceria: 'body_kitsune', pintura: 'paint_plata', neon: 'neon_morado', spoiler: 'spoiler_gt', vinil: 'vinil_facetas', cofre: 'cofre_toma' }],
+  ['Rulo Banqueta', 'RULO', 0.5, { carroceria: 'auto_ronin_s', defensaDelantera: 'del_ronin_hoja', defensaTrasera: 'tra_ronin_vaina', pintura: 'paint_rojo', neon: 'neon_magenta', vinil: 'vinil_nada', vidrios: 'vidrio_medio', tinteFocos: 'tinte_foco_blanco', tinteTraseros: 'tinte_tra_rojo' }],
+  ['Dafne Octano', 'DAFNE', 0.83, { carroceria: 'auto_kuro_gt', defensaDelantera: 'del_kuro_penumbra', defensaTrasera: 'tra_kuro_eclipse', pintura: 'paint_plata', neon: 'neon_morado', vinil: 'vinil_nada', vidrios: 'vidrio_medio', tinteFocos: 'tinte_foco_blanco', tinteTraseros: 'tinte_tra_rojo' }],
 ] as [string, string, number, Record<string, string>][]).map(([nombre, placa, habilidad, f], i) => ({ id: `bot-${i}`, nombre, habilidad, bot: true, setup: setupAleatorio(hashString(nombre), F(f), placa) }));
 
 export class MultijugadorLocal implements MultiplayerProvider {
