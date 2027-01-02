@@ -148,3 +148,15 @@ GitHub Pages solo sirve archivos: no hay salas, presencia ni pagos reales. `src/
 - **Farolas.** Más luz en el piso, cono más ancho y resplandor más grande.
 - **Tráfico.** La textura venía partida en cientos de pedazos y se le marcaban las costuras como venas. De cerca ahora usa los mismos retratos limpios que de lejos, a más resolución. Hay más colores.
 - **Mar.** Las olas no se movían porque nadie avanzaba su reloj. Ya se mueven.
+
+## 0.12.0
+
+- **Costa Neón.** Pista nueva de 3 km (`src/track/trazoLayout.ts`): azotea de un estacionamiento, tres pisos de espiral para derrapar, tres de rampas rectas, bulevar con hoteles, vuelta a la derecha y meta en la playa, con el mar a un lado.
+- **Sierra Colmillo.** Pista de montaña de 5.6 km para conocer el coche: más de 30 curvas, 66 m de desnivel, lavaderos, guardarriel y recta larga antes de la meta. El trazo es propio, no copia ningún circuito real.
+- **Arena.** Agarra menos (0.8), deja surcos y levanta polvo. El pasto de la sierra también agarra menos. Aplica igual a los bots.
+- **Hora del día.** Las dos pistas nuevas corren de día, en la tarde o de noche. Cambia en cada carrera o se fija en Ajustes. Es solo dibujo y la prueba automática lo revisa. El sol, los reflejos y la luz de cada hora se hornean al cargar.
+- **Oleaje.** Una malla sigue la orilla con espuma animada. No es una simulación de agua.
+- **Objetos que ceden.** Postes, farolas, bolardos, cajas, máquinas y contenedores se tumban o ruedan y tiran basura. Quitan velocidad según su peso. Vuelven a su lugar en la siguiente carrera.
+- **Estacionamiento.** Las losas se abren solas donde pasa la rampa. Los coches estacionados de otros pisos no se dibujan.
+- **Ciudad Callejera con curvas.** Siete uniones curvas (`CURVAS` en `src/track/cityLayout.ts`) reemplazan casi todas las esquinas a escuadra: eses, una curva larga y vueltas abiertas. Quedan tres esquinas de 90 grados y los cuatro callejones. La ruta cruza por dentro de un estacionamiento techado que antes era el atajo Lote Norte. Los tiempos guardados de esta pista se borran porque el trazo ya es otro.
+- **Equilibrio de coches.** La prueba ahora promedia las cinco pistas: entre el mejor y el peor hay menos de 2 %.

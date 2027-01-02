@@ -4,12 +4,13 @@ import { env, groundMaterial, haloMaterial, worldMaterial } from '../game/materi
 import { mulberry32, range } from '../game/rng';
 import { Luces } from './bakedLights';
 import type { Escena3D } from './bridgeScene';
-import { BASURA, dentro, esAsfalto, MUROS, PITS, RAMPAS, RECTS, relieve, SOLIDOS, VIDRIOS } from './cityLayout';
+import { BASURA, CURVAS, dentro, enRecta, esAsfalto, MUROS, PITS, RAMPAS, RECTS, relieve, SOLIDOS, VIDRIOS } from './cityLayout';
 import type { Parado } from '../car/trafficModel';
 import type { CityTrack } from './cityTrack';
 import { Capas, fachada, halo, NEON } from './facade';
 import { BASURAS, bolardo, cajaMadera, cerezo, contenedor, conteinerMar, rampaMadera } from './props';
 import { aplicaClima, LUNA, TONO, type Clima } from './clima';
+import { cedeDe } from './rompibles';
 import { Cielo } from './sky';
 import { FICHA, hayUrbano, Urbano, type Pieza } from './urbano';
 
@@ -39,11 +40,12 @@ export class CityScene implements Escena3D {
     const M = new Map<string, Celda>(), cel = (x: number, z: number) => { const k = `${Math.floor(x / C)},${Math.floor(z / C)}`; let c = M.get(k); if (!c) M.set(k, (c = { fac: new MeshBuilder(), prop: new MeshBuilder(), piso: new MeshBuilder(), halo: new MeshBuilder(), cono: new MeshBuilder() })); return c; };
     const r = mulberry32(777), luz = this.luces;
     // 1. luminarias
-    for (const s of SOLIDOS) if (s.tipo === 'poste') this.poste(cel(s.x, s.z), s.x, s.z, s.yaw);
+    SOLIDOS.forEach((s, i) => { if (s.tipo === 'poste') this.poste(cel(s.x, s.z), s.x, s.z, s.yaw, i, s.dir); });
     // 2. fachadas sobre cada borde
     let n = 0; const ult: Pieza[] = [];
     const elige = (q: number, t: string): Pieza | null => { if (!hayUrbano() || r() > 0.7) return null; const O: Pieza[] = t === 'industrial' ? ['taller', 'parking', 'deptos', 'taller', 'oficinas'] : t === 'lote' ? ['taller', 'deptos', 'ramen'] : t === 'avenida' ? ['karaoke', 'konbini', 'deptos', 'ramen', 'parking', 'izakaya', 'oficinas', 'juegos'] : ['ramen', 'izakaya', 'karaoke', 'taller', 'konbini', 'juegos', 'oficinas', 'izakaya']; for (let k = 0; k < 6; k++) { const id = O[Math.floor(r() * O.length)], s = q - FICHA[id].w - 0.3; if (!ult.includes(id) && (s > 6 || (s > -0.3 && s < 0.8))) return id; } return null; };
     for (const w of MUROS) {
+      if (w.curva !== undefined) continue;
       const len = Math.abs(w.bx - w.ax) + Math.abs(w.bz - w.az), tx = w.nz, tz = -w.nx, inv = tx * (w.bx - w.ax) + tz * (w.bz - w.az) < 0, ox = inv ? w.bx : w.ax, oz = inv ? w.bz : w.az; let u = 0;
       while (u < len - 0.05) {
         const casa = elige(len - u, w.tipo); let q = casa ? Math.min(len - u, FICHA[casa].w + 0.3) : range(r, 7.5, 13.5); if (!casa && len - u - q < 6) q = len - u; if (!casa && q > 17) q = len - u > 17 ? q / 2 : q; const px = ox + tx * (u + q / 2), pz = oz + tz * (u + q / 2), h = Math.min(relieve(ox + tx * u, oz + tz * u), relieve(ox + tx * (u + q), oz + tz * (u + q)));
@@ -51,15 +53,21 @@ export class CityScene implements Escena3D {
       }
       if (++n % 12 === 0) yield 0.05 + (0.3 * n) / MUROS.length;
     }
+    // 2b. fachadas que siguen cada curva, a cuerda: angostas donde cierra, edificio completo donde da el ancho
+    for (const q of CURVAS) for (const e of [1, -1]) { let u = 0; while (u < q.largo - 0.4) {
+      const k = Math.abs(q.c.en(Math.min(q.largo, u + 5)).k), fuera = q.c.en(Math.min(q.largo, u + 5)).k * e > 0, f = (1 + (fuera ? 1 : -1) * k * q.W(u)), resto = (q.largo - u) * f, casa = k < 0.004 || (fuera && k < 0.016) ? elige(resto, q.W(u) > 10.5 ? 'avenida' : 'calle') : null; let an = casa ? FICHA[casa].w + 0.3 : Math.min(resto, range(r, 4.6, k > 0.012 ? 5.6 : 9)); if (!casa && resto - an < 3.4) an = resto > 8 ? resto / 2 : resto; const v = Math.min(q.largo, u + an / f), P0 = q.c.en(u, e * q.W(u)), P1 = q.c.en(v, e * q.W(v)), [A, B] = e > 0 ? [P1, P0] : [P0, P1], dx = B.x - A.x, dz = B.z - A.z, w = Math.hypot(dx, dz), tx = dx / w, tz = dz / w, nx = -tz, nz = tx, h = Math.min(relieve(A.x, A.z), relieve(B.x, B.z)), px = (A.x + B.x) / 2, pz = (A.z + B.z) / 2, c = cel(px + nx * 2, pz + nz * 2), m = new Matrix4().set(tx, 0, nx, A.x, 0, 1, 0, h, tz, 0, nz, A.z, 0, 0, 0, 1); u = v; if (w < 0.3) continue;
+      if (casa) { const F = FICHA[casa], kz = Math.min(1, 6.8 / F.d); ult.push(casa); if (ult.length > 3) ult.shift(); this.urb.pon(casa, new Matrix4().set((tx * w) / (F.w + 0.3), 0, nx * kz, px, 0, 1, 0, h + 0.1, (tz * w) / (F.w + 0.3), 0, nz * kz, pz, 0, 0, 0, 1), luz, c.halo, r()); c.fac.setMatrix(m); c.fac.panel([0, -3, -0.08], [w, 0, 0], [0, 3.1, 0], hex(0x3a3644), L.PLAIN, 1, 1, 4); c.fac.reset(); } else fachada(c as Capas, luz, r, m, w, q.W(u) > 10.5 ? 'avenida' : 'calle', { escalera: false });
+    } }
+    this.garaje(cel);
     // 3. cables entre edificios de los callejones y calles
     const cable = (a: V3, b: V3, flecha: number) => { const c = cel((a[0] + b[0]) / 2, (a[2] + b[2]) / 2).prop; let p = a; for (let k = 1; k <= 7; k++) { const t = k / 7, q: V3 = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - Math.sin(t * Math.PI) * flecha, a[2] + (b[2] - a[2]) * t]; c.bar(p, q, 0.055, hex(0x17141f), 0, 0.055, 3); p = q; } };
     for (const q of RECTS) { if (q.tipo === 'lote') continue; const v = q.eje === 'z', a = v ? q.z0 : q.x0, b = v ? q.z1 : q.x1, k0 = v ? q.x0 : q.z0, k1 = v ? q.x1 : q.z1; for (let t = a + 16; t < b - 16; t += range(r, 15, 26)) for (let k = 0; k < 2; k++) { const h = 7.2 + r() * 3, d = range(r, -7, 7), P = (e: number, f: number, y: number): V3 => { const X = v ? e : f, Z = v ? f : e; return [X, relieve(X, Z) + y, Z]; }; cable(P(k0 + 0.1, t, h), P(k1 - 0.1, t + d, h + r() * 1.5), 1.1 + r() * 0.8); } }
     // de poste a poste sobre la misma banqueta
     this.postes.forEach((a, i) => { let j = -1, D = 62; this.postes.forEach((q, k) => { const ax = Math.abs(a.dx) > 0.5, v = ax ? q.z - a.z : q.x - a.x, t = ax ? Math.abs(q.x - a.x) : Math.abs(q.z - a.z); if (k !== i && q.dx === a.dx && q.dz === a.dz && t < 1.5 && v > 4 && v < D) { D = v; j = k; } }); if (j < 0) return; const q = this.postes[j]; for (const [d, h] of [[-0.85, 9.15], [0.85, 9.15], [0.55, 8.15], [0.1, 6.7]]) cable([a.x + a.dx * d, a.y + h, a.z + a.dz * d], [q.x + q.dx * d, q.y + h, q.z + q.dz * d], 1.1); });
     // 4. utilería fija
-    for (const s of SOLIDOS) {
-      const y = relieve(s.x, s.z) + (esAsfalto(s.x, s.z) ? 0 : 0.15), c = cel(s.x, s.z), b = c.prop; if (s.tipo === 'poste') continue; b.place(s.x, y, s.z, s.yaw);
-      if (s.tipo === 'contenedor' && hayUrbano() && s.v > 0.24) { b.reset(); this.urb.pon(s.v < 0.56 ? 'maquinas' : s.v < 0.8 ? 'botes' : 'yatai', new Matrix4().makeRotationY(s.yaw + Math.PI / 2).setPosition(s.x, y, s.z), luz, c.halo, s.v); continue; }
+    for (const [nS, s] of SOLIDOS.entries()) {
+      const y = relieve(s.x, s.z) + (esAsfalto(s.x, s.z) ? 0 : 0.15), c = cel(s.x, s.z), b = c.prop; if (s.tipo === 'poste' || s.tipo === 'columna') continue; b.place(s.x, y, s.z, s.yaw);
+      const ce = cedeDe(s.tipo, s.v); if (ce && ce !== 'poste' && hayUrbano()) { b.reset(); this.urb.pon(ce, new Matrix4().makeRotationY(this.mira(s.x, s.z, s.yaw + Math.PI / 2)).setPosition(s.x, y, s.z), luz, c.halo, s.v, nS); continue; }
       if (s.tipo === 'contenedor') contenedor(b, s.v); if (s.tipo === 'caja') cajaMadera(b, 1.45); if (s.tipo === 'conteinerMar') conteinerMar(b, s.v, s.l, s.w, s.h); if (s.tipo === 'palma') cerezo(b, s.v); if (s.tipo === 'bolardo') bolardo(b);
       if (s.tipo === 'auto') this.parados.push({ tipo: (Math.floor(s.v * 4) % 4) as Parado['tipo'], color: [0x8d8a92, 0x5b5762, 0x7a4a52, 0x4f6078, 0x8a7a5c][Math.floor(s.v * 5)], x: s.x, y, z: s.z, yaw: s.yaw, gol: [] });
       b.reset();
@@ -73,7 +81,7 @@ export class CityScene implements Escena3D {
     const sub = (s: Set<number>) => { const a = [...s].sort((p, q) => p - q), o: number[] = []; for (let i = 0; i < a.length - 1; i++) { const n = Math.max(1, Math.ceil((a[i + 1] - a[i]) / 3.1)); for (let k = 0; k < n; k++) o.push(a[i] + ((a[i + 1] - a[i]) * k) / n); } o.push(a[a.length - 1]); return o; }, X = sub(xs), Z = sub(zs), ASF = hex(0x565160), BAN = hex(0x7a707c);
     for (let i = 0; i < X.length - 1; i++) {
       for (let j = 0; j < Z.length - 1; j++) {
-        const x0 = X[i], x1 = X[i + 1], z0 = Z[j], z1 = Z[j + 1], mx = (x0 + x1) / 2, mz = (z0 + z1) / 2; if (x1 - x0 < 1e-3 || z1 - z0 < 1e-3 || !dentro(mx, mz)) continue; const asf = esAsfalto(mx, mz), c = cel(mx, mz), up = asf ? 0 : 0.15, P = (x: number, z: number, y = up): V3 => [x, relieve(x, z) + y, z];
+        const x0 = X[i], x1 = X[i + 1], z0 = Z[j], z1 = Z[j + 1], mx = (x0 + x1) / 2, mz = (z0 + z1) / 2; if (x1 - x0 < 1e-3 || z1 - z0 < 1e-3 || !enRecta(mx, mz)) continue; const asf = esAsfalto(mx, mz), c = cel(mx, mz), up = asf ? 0 : 0.15, P = (x: number, z: number, y = up): V3 => [x, relieve(x, z) + y, z];
         if (asf) {
           const q = RECTS.filter((t) => (t.tipo === 'avenida' || t.tipo === 'calle') && mx > t.x0 && mx < t.x1 && mz > t.z0 && mz < t.z1), t = q[0], linea = q.length === 1 && !RECTS.some((k) => k !== t && k.tipo !== 'lote' && mx > k.x0 - 2 && mx < k.x1 + 2 && mz > k.z0 - 2 && mz < k.z1 + 2);
           const uv = (x: number, z: number): [number, number] => (!linea ? [0, 0] : t.eje === 'z' ? [x - (t.x0 + t.x1) / 2, z] : [z - (t.z0 + t.z1) / 2, x]), k0 = c.piso.u.length, A = uv(x0, z1), B = uv(x1, z1), D = uv(x1, z0), E = uv(x0, z0), ty = linea ? 1 : 0;
@@ -85,6 +93,10 @@ export class CityScene implements Escena3D {
       }
       if (i % 24 === 0) yield 0.42 + (0.18 * i) / X.length;
     }
+    for (const q of CURVAS) { const n = Math.ceil(q.largo / 3); for (let k = 0; k < n; k++) { const a = (q.largo * k) / n, b = (q.largo * (k + 1)) / n, m = q.c.en((a + b) / 2), c = cel(m.x, m.z), Ra = q.R(a), Rb = q.R(b), Wa = q.W(a), Wb = q.W(b), P = (v: number, d: number, y: number): V3 => { const t = q.c.en(v, d); return [t.x, relieve(t.x, t.z) + y, t.z]; }, k0 = c.piso.u.length, N = 6;
+      for (let i = 0; i < N; i++) { const t0 = -1 + (2 * i) / N, t1 = t0 + 2 / N, A = P(a, Ra * t0, 0), B = P(a, Ra * t1, 0), D = P(b, Rb * t1, 0), E = P(b, Rb * t0, 0); c.piso.tri(A, B, D, ASF, 1, [Ra * t0, a, Ra * t1, a, Rb * t1, b]); c.piso.tri(A, D, E, ASF, 1, [Ra * t0, a, Rb * t1, b, Rb * t0, b]); } for (let i = k0 + 3; i < c.piso.u.length; i += 4) c.piso.u.a[i] = Ra - 0.35;
+      for (const e of [1, -1]) { const A = P(a, e * Ra, 0.15), B = P(b, e * Rb, 0.15), D = P(b, e * Wb, 0.15), E = P(a, e * Wa, 0.15), A0 = P(a, e * Ra, 0), B0 = P(b, e * Rb, 0), G = hex(0xa59aa6); if (e > 0) { c.prop.quad(A, E, D, B, BAN, L.CONCRETE, 1, 1, a / 3, 0); c.prop.quad(A0, A, B, B0, G); } else { c.prop.quad(E, A, B, D, BAN, L.CONCRETE, 1, 1, a / 3, 0); c.prop.quad(B0, B, A, A0, G); } } } }
+    yield 0.62;
     // 6. torres de fondo
     const T = new MeshBuilder(), hr = mulberry32(31); let tr = 0, it = 0;
     while (tr < 74 && it++ < 1500) { const x = range(hr, -150, 900), z = range(hr, -210, 910), w = range(hr, 9, 15), h = range(hr, 26, 66); let ok = true; for (let a = -1; a <= 1 && ok; a++) for (let b = -1; b <= 1; b++) if (dentro(x + a * (w + 10), z + b * (w + 10)) || dentro(x + a * w * 0.6, z + b * w * 0.6)) { ok = false; break; } if (!ok) continue; tr++; const K = hex([0x3a3358, 0x2f2c50, 0x443a5c][tr % 3]); T.box(x, h / 2, z, w * 2, h, w * 2, K, L.PLAIN, { noBottom: true }); T.box(x, h + 1.4, z, w * 0.9, 2.8, w * 0.9, mul(K, 0.8));
@@ -102,10 +114,30 @@ export class CityScene implements Escena3D {
     }
     this.urb.hornea(luz); this.haceBasura(); for (const c of this.celdas) congela(c.g); congela(tm); yield 1;
   }
+  /** Estacionamiento techado por donde pasa la ruta: losas, trabes, tubos de luz, coches en los pisos de arriba y letrero. */
+  private garaje(cel: (x: number, z: number) => Celda) {
+    const x0 = 13, x1 = 73.6, z0 = 668.4, z1 = 747.6, N = 3, PB = 5.2, PH = 3.4, CON = hex(0x9b949c), CON2 = hex(0x6d6772), AMA: RGB = [1, 0.74, 0.22], CI: RGB = [0.25, 0.9, 1], MA: RGB = [1, 0.35, 0.75], TUBO: RGB = [0.93, 0.97, 1], r = mulberry32(58), y = relieve(44, 708), G = 6.06;
+    for (const s of SOLIDOS) if (s.tipo === 'columna') { const b = cel(s.x, s.z).prop; b.box(s.x, y + PB / 2, s.z, 0.72, PB, 0.72, CON2, L.CONCRETE, { scale: 2 }); b.box(s.x, y + 0.75, s.z, 0.76, 0.9, 0.76, AMA, L.HAZARD, { scale: 1 }); }
+    for (let k = 0; k <= N; k++) { const h = y + PB + k * PH; for (let x = x0; x < x1 - 1; x += G) for (let z = z0; z < z1 - 1; z += G) { const X = Math.min(x1, x + G), Z = Math.min(z1, z + G), b = cel(x + 3, z + 3).prop; if (k < 1 || x < x0 + 20 || z > z1 - 20) b.quad([x, h - 0.4, z], [X, h - 0.4, z], [X, h - 0.4, Z], [x, h - 0.4, Z], CON2, L.CONCRETE, 2, 2); if (k === N || x < x0 + 20 || z > z1 - 20) b.quad([x, h, Z], [X, h, Z], [X, h, z], [x, h, z], CON, L.CONCRETE, 2, 2); }
+      // pretiles hacia las dos avenidas, con franja de luz
+      const lado = (ax: number, az: number, bx: number, bz: number, nx: number, nz: number) => { const l = Math.hypot(bx - ax, bz - az), n = Math.round(l / 6); for (let i = 0; i < n; i++) { const P = (t: number, v: number, o: number): V3 => [ax + (bx - ax) * t + nx * o, v, az + (bz - az) * t + nz * o], a = i / n, c = (i + 1) / n, b = cel(ax + (bx - ax) * (a + c) / 2, az + (bz - az) * (a + c) / 2).prop; b.quad(P(a, h - 0.55, 0.2), P(c, h - 0.55, 0.2), P(c, h + 1.05, 0.2), P(a, h + 1.05, 0.2), CON, L.CONCRETE, 2, 0.5); b.quad(P(c, h, 0), P(a, h, 0), P(a, h + 1.05, 0), P(c, h + 1.05, 0), CON2, L.CONCRETE, 2, 0.5); b.quad(P(a, h + 1.05, 0.2), P(c, h + 1.05, 0.2), P(c, h + 1.05, 0), P(a, h + 1.05, 0), CON); b.quad(P(a, h - 0.55, 0), P(c, h - 0.55, 0), P(c, h - 0.55, 0.2), P(a, h - 0.55, 0.2), CON2); const q = k ? (k % 2 ? CI : MA) : AMA, e = k ? L.EMIS : L.HAZARD; b.quad(P(a, h + (k ? 0.72 : -0.35), 0.22), P(c, h + (k ? 0.72 : -0.35), 0.22), P(c, h + (k ? 0.84 : 0.2), 0.22), P(a, h + (k ? 0.84 : 0.2), 0.22), q, e, 4, 0.4); if (k < N && i % 2) { const [X, , Z] = P(a, 0, -0.5); b.box(X, h + PH / 2, Z, 0.5, PH, 0.5, CON2, L.CONCRETE, { scale: 2 }); } } };
+      lado(x0, z0, x0, z1, -1, 0); lado(x0, z1, x1, z1, 0, 1);
+      if (k < N) for (let x = x0 + 4; x < x1 - 3; x += 12) for (let z = z0 + 5; z < z1 - 3; z += 12) if (k || true) { const H = h - 0.46; if (k && !(x < x0 + 18 || z > z1 - 18)) continue; const b = cel(x, z); b.prop.box(x, H, z, 0.2, 0.07, 2.6, TUBO, L.EMIS); if (!k) { this.luces.pon(x, y + 3.4, z, [0.8, 0.87, 1], 1.7, 13); halo(b.halo, x, H - 0.1, z, 0.9, [0.3, 0.34, 0.4]); } } }
+    // cajones pintados, flechas del recorrido y franjas de pits
+    const raya = (ax: number, az: number, bx: number, bz: number, w: number, q: RGB) => { const l = Math.hypot(bx - ax, bz - az), nx = (-(bz - az) / l) * w, nz = ((bx - ax) / l) * w, Y = y + 0.025, b = cel((ax + bx) / 2, (az + bz) / 2).prop; b.quad([ax + nx, Y, az + nz], [bx + nx, Y, bz + nz], [bx - nx, Y, bz - nz], [ax - nx, Y, az - nz], q); }, BL = hex(0xe9e4ea);
+    for (const [x, z, n] of [[70.4, 682, 5], [58.5, 682, 4], [16.6, 719, 7]]) for (let i = 0; i <= n; i++) raya(x - 2.5, z - 1.6 + i * 3.2, x + 2.5, z - 1.6 + i * 3.2, 0.07, BL); for (const [x, z, n] of [[30, 671.6, 5], [25.5, 743.6, 4]]) for (let i = 0; i <= n; i++) raya(x - 1.7 + i * 3.4, z - 2.5, x - 1.7 + i * 3.4, z + 2.5, 0.07, BL);
+    for (let t = 24; t < 100; t += 13) { const X = t * 0.64, Z = 676 + t * 0.768; raya(X, Z, X + 2.6, Z + 3.1, 0.2, AMA); for (const e of [1, -1]) raya(X + 2.9 - 0.64 * 1.6 - e * 0.768 * 1.2, Z + 3.5 - 0.768 * 1.6 + e * 0.64 * 1.2, X + 2.9, Z + 3.5, 0.2, AMA); } for (const e of [1, -1]) for (let t = 20; t < 104; t += 6) raya(t * 0.64 - e * 0.768 * 6.6, 676 + t * 0.768 + e * 0.64 * 6.6, (t + 3.4) * 0.64 - e * 0.768 * 6.6, 676 + (t + 3.4) * 0.768 + e * 0.64 * 6.6, 0.09, AMA);
+    // coches en batería en los pisos que se ven desde la calle
+    for (let k = 0; k < N; k++) for (let i = 0; i < 20; i++) { const h = y + PB + k * PH + 0.02; if (r() < 0.55) this.parados.push({ tipo: Math.floor(r() * 4) as Parado['tipo'], color: [0x8d8a92, 0xb9b3b5, 0x8a2f34, 0x2f4a78, 0xc79a3a, 0x3f6a5c][Math.floor(r() * 6)], x: x0 + 3.2, y: h, z: z0 + 4 + i * 3.6, yaw: Math.PI / 2, gol: [] }); if (r() < 0.55 && i < 15) this.parados.push({ tipo: Math.floor(r() * 4) as Parado['tipo'], color: [0x8d8a92, 0xb9b3b5, 0x8a2f34, 0x2f4a78, 0xc79a3a, 0x3f6a5c][Math.floor(r() * 6)], x: x0 + 9 + i * 3.6, y: h, z: z1 - 3.2, yaw: 0, gol: [] }); }
+    // letrero vertical con la P en la esquina, y flechas de entrada y salida
+    const b = cel(x0, z1).prop, Y = y + PB + N * PH; b.box(x0 - 0.6, Y + 1.2, z1 + 0.6, 3.6, 7.4, 0.5, hex(0x1d1730)); for (const [nz, o] of [[1, 0.27], [-1, -0.27]]) { const X = x0 - 0.6, Z = z1 + 0.6 + o, F = (a: number, v: number, c: number, w: number, q: RGB) => { const A: V3 = [X + a, Y + v, Z + nz * 0.01], B: V3 = [X + c, Y + v, Z + nz * 0.01], D: V3 = [X + c, Y + w, Z + nz * 0.01], E: V3 = [X + a, Y + w, Z + nz * 0.01]; if (nz > 0) b.quad(A, B, D, E, q, L.EMIS); else b.quad(B, A, E, D, q, L.EMIS); }; const s = nz; F(-1.65, -2.3, 1.65, -2.1, CI); F(-1.65, 4.5, 1.65, 4.7, CI); F(-0.95 * s - 0.28, -1, -0.95 * s + 0.28, 3.6, [1, 1, 1]); const a = Math.min(-0.95 * s, 1 * s), c = Math.max(-0.95 * s, 1 * s); F(a, 3.05, c, 3.6, [1, 1, 1]); F(a, 0.9, c, 1.45, [1, 1, 1]); F(0.8 * s - 0.28, 0.9, 0.8 * s + 0.28, 3.6, [1, 1, 1]); } this.luces.pon(x0 - 1, Y, z1 + 2, CI, 1, 14);
+  }
+  /** Giro para que el frente dé hacia la calle. */
+  private mira(x: number, z: number, a: number) { const f = (b: number) => esAsfalto(x + Math.sin(b) * 2.2, z + Math.cos(b) * 2.2) && dentro(x + Math.sin(b) * 3.4, z + Math.cos(b) * 3.4); return f(a) || !f(a + Math.PI) ? a : a + Math.PI; }
   private nPoste = 0;
-  private poste(c: Celda, x: number, z: number, yaw: number) {
-    const y = relieve(x, z), s = Math.abs(Math.sin(yaw)) > 0.5, b = c.prop, K = hex(0x5c5468); let dx = 0, dz = 0; for (const [a, d] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (esAsfalto(x + a * 2.4, z + d * 2.4)) { dx = a; dz = d; } void s;
-    if (hayUrbano() && this.nPoste++ % 3) { this.urb.pon('poste', new Matrix4().makeRotationY(Math.atan2(dx, dz) + Math.PI / 2).setPosition(x, y, z), this.luces, c.halo, 0); this.postes.push({ x, y, z, dx, dz }); } else { b.cyl(x, y, z, 0.24, 0.19, 0.7, 6, K); b.bar([x, y + 0.6, z], [x, y + 6.4, z], 0.24, K, 0, 0.18, 6); } b.bar([x, y + 6.4, z], [x + dx * 0.9, y + 7.05, z + dz * 0.9], 0.15, K); b.bar([x + dx * 0.9, y + 7.05, z + dz * 0.9], [x + dx * 2.1, y + 7.15, z + dz * 2.1], 0.13, K);
+  private poste(c: Celda, x: number, z: number, yaw: number, clave: number, dir?: [number, number]) {
+    const y = relieve(x, z), s = Math.abs(Math.sin(yaw)) > 0.5, b = c.prop, K = hex(0x5c5468); let dx = 0, dz = 0; for (const [a, d] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (esAsfalto(x + a * 2.4, z + d * 2.4)) { dx = a; dz = d; } if (dir) [dx, dz] = dir; void s;
+    if (hayUrbano()) { const P = this.nPoste++ % 3 > 0; this.urb.pon(P ? 'postel' : 'farola', new Matrix4().makeRotationY(Math.atan2(-dz, dx)).setPosition(x, y, z), this.luces, c.halo, 0, clave); if (P) this.postes.push({ x, y, z, dx, dz }); this.luces.pon(x + dx * 2.4, y + 6.2, z + dz * 2.4, [1, 0.74, 0.44], 1.95, 16); return; } { b.cyl(x, y, z, 0.24, 0.19, 0.7, 6, K); b.bar([x, y + 0.6, z], [x, y + 6.4, z], 0.24, K, 0, 0.18, 6); } b.bar([x, y + 6.4, z], [x + dx * 0.9, y + 7.05, z + dz * 0.9], 0.15, K); b.bar([x + dx * 0.9, y + 7.05, z + dz * 0.9], [x + dx * 2.1, y + 7.15, z + dz * 2.1], 0.13, K);
     const lx = x + dx * 2.4, lz = z + dz * 2.4, ly = y + 7.12; b.box(lx, ly, lz, dx ? 0.95 : 0.42, 0.17, dz ? 0.95 : 0.42, K); b.box(lx, ly - 0.1, lz, dx ? 0.78 : 0.32, 0.06, dz ? 0.78 : 0.32, [1, 0.93, 0.68], L.EMIS); const W: RGB = [0.95, 0.66, 0.34]; halo(c.halo, lx, ly - 0.12, lz, 2.1, W); c.halo.quad([lx, ly - 2.2, lz + 2.1], [lx, ly - 2.2, lz - 2.1], [lx, ly + 2, lz - 2.1], [lx, ly + 2, lz + 2.1], W, L.EMIS);
     for (const [a, d] of [[1, 0], [0, 1]]) c.cono.quad([lx - a * 3.9, ly - 6.9, lz - d * 3.9], [lx + a * 3.9, ly - 6.9, lz + d * 3.9], [lx + a * 3.9, ly, lz + d * 3.9], [lx - a * 3.9, ly, lz - d * 3.9], [0.3, 0.2, 0.105], L.EMIS); this.luces.pon(lx, ly - 0.9, lz, [1, 0.74, 0.44], 1.95, 16);
   }

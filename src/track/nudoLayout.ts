@@ -12,9 +12,9 @@ const SEG: [largo: number, giro: number, alto: number][] = [
 /** Medio ancho de asfalto y distancia del centro a la pared: con banqueta en la calle, sin ella en el puente. */
 export const NUDO = { ROAD: 8.4, CALLE: 11.2, PUENTE: 9.1, PASO: 2, S0: 40, FIN: 3046 } as const;
 
-function traza(seg: typeof SEG, paso: number, x = 0, z = 0, a = 0): Camino {
+export function traza(seg: [number, number, number][], paso: number, x = 0, z = 0, a = 0, H = 15): Camino {
   const K: number[] = [], Y: [number, number][] = [[0, seg[0][2]]]; let s = 0; for (const [l, g, y] of seg) { for (let i = 0; i < l; i++) K.push((g * Math.PI) / 180 / l); s += l; Y.push([s, y]); }
-  const pre = [0], n = K.length, H = 15, pts: { x: number; y: number; z: number }[] = []; for (const k of K) pre.push(pre[pre.length - 1] + k); let q = 0;
+  const pre = [0], n = K.length, pts: { x: number; y: number; z: number }[] = []; for (const k of K) pre.push(pre[pre.length - 1] + k); let q = 0;
   for (let i = 0; i < n; i++) { // la curvatura entra y sale poco a poco: nadie da un volantazo
     if (i % paso === 0) { while (Y[q + 1][0] < i) q++; const [s0, y0] = Y[q], [s1, y1] = Y[q + 1], t = (i - s0) / (s1 - s0); pts.push({ x, z, y: y0 + (y1 - y0) * t * t * (3 - 2 * t) }); }
     const p = Math.max(0, i - H), u = Math.min(n, i + H); a += (pre[u] - pre[p]) / (u - p); x += Math.sin(a); z += Math.cos(a);

@@ -68,10 +68,10 @@ export class TraficoModel {
   /** Dibuja uno de cada uno para dejar listos texturas, búferes y shader antes de la salida. */
   calienta() { for (const q of [...this.ms.flat().map((t) => t.m), ...this.ls, this.piso]) { q.visible = true; if (!q.count) { q.setMatrixAt(0, CERO); q.count = 1; } } }
   /** `quietos` = estacionados: sin luces. */
-  update(v: Veh[], x: number, z: number, lejos: number, quietos: Parado[] = []) {
+  update(v: Veh[], x: number, z: number, lejos: number, quietos: Parado[] = [], y?: number) {
     for (const t of this.ms) for (const q of t) { q.n = 0; q.ahora = false; } const nl = [0, 0, 0, 0, 0]; let np = 0; const [c0, c1] = this.cortes;
     for (const [lista, luz] of [[v, true], [quietos, false]] as [Parado[], boolean][]) for (const q of lista) {
-      const d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d > lejos * lejos) continue; const k = d < c0 * c0 ? 0 : d < c1 * c1 ? 1 : 2, m = this.ms[q.tipo][k]; if (m.n >= MAX) continue;
+      const d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d > lejos * lejos) continue; const dy = luz || y === undefined ? 0 : Math.abs(q.y - y); if (dy > 5.6 || (y !== undefined && !luz && d > 8100)) continue; /* en otro piso o lejos dentro del edificio */ const k = y !== undefined && !luz ? (dy < 2.5 && d < 144 ? 0 : dy < 2.5 && d < 1600 ? 1 : 2) : d < c0 * c0 ? 0 : d < c1 * c1 ? 1 : 2, m = this.ms[q.tipo][k]; if (m.n >= MAX) continue;
       this.o.position.set(q.x, q.y, q.z); this.o.rotation.set(0, q.yaw, 0); this.o.updateMatrix(); m.m.setMatrixAt(m.n, this.o.matrix); m.m.setColorAt(m.n, this.c.set(q.color));
       for (let i = 0; i < 3; i++) { const g = q.gol[i]; if (g) { m.g[i].setXYZW(m.n, g.x, g.y, g.z, g.f); m.ahora = true; } else if (m.suc) m.g[i].setW(m.n, 0); } if (!luz) { m.g[2].setXYZW(m.n, 0, 0, 0, -1); m.ahora = true; } m.n++; // -1 = estacionado, luces apagadas
       const l = this.ls[q.tipo]; if (luz && nl[q.tipo] < MAX) l.setMatrixAt(nl[q.tipo]++, q.gol.some((g) => g.f > 0.45) ? CERO : this.o.matrix);

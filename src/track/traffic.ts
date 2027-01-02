@@ -30,12 +30,12 @@ export class Trafico {
       this.v.push(veh); this.situa(veh);
     };
     const s0 = (tr as unknown as { s0: number }).s0;
-    if (puente) {
+    if (tr.id === 'sierra') { /* pista cerrada: sin tráfico */ } else if (puente) {
       const fila = (s: number, sg: 1 | -1, v: number) => { const a = Math.floor(r() * 4); add(s, sg * B.CARRILES[a], v, sg); if (r() < 0.5) add(s + range(r, 0, 16), sg * B.CARRILES[(a + 1 + Math.floor(r() * 3)) % 4], v, sg); };
       for (let s = s0 + 230; s < Math.min(this.L, s0 + tr.largo + 500); s += range(r, 64, 116) / densidad) fila(s, 1, 25);
       for (let s = 40; s < this.L; s += range(r, 46, 92) / densidad) fila(s, -1, 24);
     } else if (tr.carriles) {
-      const C = tr.carriles, k = (r1: number, r2: number) => range(r, r1, r2) / densidad; for (let s = s0 + 100; s < this.L; s += k(100, 170)) add(s, C.propio[r() < 0.5 ? 0 : 1], 14, 1); for (let s = 30; s < this.L; s += k(48, 95)) add(s, C.contra[r() < 0.5 ? 0 : 1], 13, -1);
+      const Z = tr.zonaTrafico ?? [30, this.L], C = tr.carriles, k = (r1: number, r2: number) => range(r, r1, r2) / densidad; for (let s = Math.max(s0 + 100, Z[0]); s < Z[1]; s += k(100, 170)) add(s, C.propio[r() < 0.5 ? 0 : 1], 14, 1); for (let s = Z[0]; s < Z[1]; s += k(48, 95)) add(s, C.contra[r() < 0.5 ? 0 : 1], 13, -1);
       for (const c of tr.cruces ?? []) for (const [dir, D] of [[1, C.propio], [-1, C.contra]] as const) for (let s = range(r, 5, 30); s < c.largo - 5; s += range(r, 22, 48)) add(s, D[r() < 0.5 ? 0 : 1], 14, dir, c);
     } else {
       for (let s = s0 + 90; s < s0 + tr.largo + 60; s += range(r, 120, 210) / densidad) add(s, 3.3, 10.5, 1);
@@ -56,7 +56,7 @@ export class Trafico {
       if (q.golpeado) { // empujado: resbala, gira y se orilla detenido
         q.ox += q.vx * dt; q.oz += q.vz * dt; q.oyaw += q.w * dt; const k = Math.exp(-1.6 * dt); q.vx *= k; q.vz *= k; q.w *= Math.exp(-2 * dt); q.vact = damp(q.vact, 0, 1.3, dt);
       }
-      q.s += q.vact * q.dir * dt; if (q.cam) { q.s = Math.max(1, Math.min(q.cam.largo - 1, q.s)); this.situa(q); continue; } if (q.dir < 0 && q.s < 12) q.s += this.L - 20; if (q.dir > 0 && q.s > this.L) q.s = 30; this.situa(q);
+      q.s += q.vact * q.dir * dt; if (q.cam) { q.s = Math.max(1, Math.min(q.cam.largo - 1, q.s)); this.situa(q); continue; } const Z = this.tr.zonaTrafico; if (Z) { if (q.dir < 0 && q.s < Z[0]) q.s += Z[1] - Z[0]; else if (q.dir > 0 && q.s > Z[1]) q.s -= Z[1] - Z[0]; } else if (q.dir < 0 && q.s < 12) q.s += this.L - 20; if (q.dir > 0 && q.s > this.L) q.s = 30; this.situa(q);
     }
   }
   /** Deja libre el lugar donde se va a rescatar a alguien: quien esté ahí se recorre hasta donde haya hueco. */

@@ -8,12 +8,12 @@ import { CAR, CarSim, INPUT0, type Especificacion } from './physics';
  */
 export const ESPECIFICACIONES: Record<string, Especificacion & { tipo: string }> = {
   auto_ronin_s: { tipo: 'Equilibrado, fácil de cruzar', vmax: 0.995, acel: 1, freno: 1, agarre: 1, derrape: 1.35 },
-  auto_sakura_r: { tipo: 'Ligero, vive en las curvas', vmax: 0.99, acel: 1, freno: 1.06, agarre: 1.05, derrape: 1.05 },
+  auto_sakura_r: { tipo: 'Ligero, vive en las curvas', vmax: 0.99, acel: 1, freno: 1.05, agarre: 1.043, derrape: 1.05 },
   auto_kuro_gt: { tipo: 'Gran turismo, estable a fondo', vmax: 1.015, acel: 0.97, freno: 1.03, agarre: 0.995, derrape: 0.7 },
   auto_kaiju_gt: { tipo: 'Hecho para derrapar', vmax: 0.995, acel: 1.03, freno: 0.97, agarre: 0.99, derrape: 1.5 },
   auto_kitsune_h: { tipo: 'Compacto, frena tardísimo', vmax: 0.985, acel: 1.02, freno: 1.12, agarre: 1.07, derrape: 0.65 },
   auto_shogun_evo: { tipo: 'Rally: sale disparado', vmax: 0.985, acel: 1.1, freno: 1.02, agarre: 1.02, derrape: 0.85 },
-  auto_bufalo_69: { tipo: 'Músculo: mucha fuerza, poco freno', vmax: 1.005, acel: 1.09, freno: 0.88, agarre: 0.95, derrape: 1.25 },
+  auto_bufalo_69: { tipo: 'Músculo: mucha fuerza, poco freno', vmax: 1.005, acel: 1.09, freno: 0.89, agarre: 0.96, derrape: 1.25 },
   auto_cometa_67: { tipo: 'La punta más alta', vmax: 1.025, acel: 0.97, freno: 0.92, agarre: 0.965, derrape: 1.1 },
   body_kitsune: { tipo: 'Base neutra para armar a tu gusto', vmax: 1, acel: 1, freno: 1, agarre: 1, derrape: 1 },
   body_torii: { tipo: 'Cuadrado y firme', vmax: 1.005, acel: 0.98, freno: 1.05, agarre: 1.005, derrape: 0.85 },

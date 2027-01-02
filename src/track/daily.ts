@@ -21,6 +21,6 @@ export const tramoLibre = (pista: TrackId): Tramo => ({ id: `libre-${pista}`, fe
 /** Reto compartido: ?reto=dia-2026-12-30~83450~Nombre */
 export interface Reto { tramo: string; tiempo: number; nombre: string }
 export function leeReto(q: string): Reto | null {
-  const v = new URLSearchParams(q).get('reto'); if (!v) return null; const [t, ms, n = 'Alguien'] = v.split('~'), k = Number(ms); if (!/^(dia-\d{4}-\d\d-\d\d|libre-(nudo|puente|ciudad))$/.test(t) || !(k > 5000 && k < 1.2e6)) return null; return { tramo: t, tiempo: k / 1000, nombre: n.replace(/[^\p{L}\p{N} _.-]/gu, '').slice(0, 16) || 'Alguien' };
+  const v = new URLSearchParams(q).get('reto'); if (!v) return null; const [t, ms, n = 'Alguien'] = v.split('~'), k = Number(ms); if (!/^(dia-\d{4}-\d\d-\d\d|libre-(nudo|puente|ciudad|costa|sierra))$/.test(t) || !(k > 5000 && k < 1.2e6)) return null; return { tramo: t, tiempo: k / 1000, nombre: n.replace(/[^\p{L}\p{N} _.-]/gu, '').slice(0, 16) || 'Alguien' };
 }
 export const tramoPorId = (id: string): Tramo => (id.startsWith('dia-') ? tramoDe(id.slice(4)) : tramoLibre(id.slice(6) as TrackId));

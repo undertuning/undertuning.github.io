@@ -50,14 +50,14 @@ export class Bot {
 
     // carril: el más libre dentro del horizonte de tiempo
     if ((this.tD -= dt) <= 0) {
-      this.tD = 0.18; const op = puente ? [3.8, 7.4, 11, 14.6] : R.atajo ? [0] : this.tr.carriles ? [2.1, 5.7, -2.1] : [-3.4, 0, 3.4]; let best = this.d, bc = 1e9;
+      this.tD = 0.18; const op = puente ? [3.8, 7.4, 11, 14.6] : R.atajo ? [0] : this.tr.carriles ? [2.1, 5.7, -2.1] : [-3.4, 0, 3.4]; if (this.tr.ancho && !R.atajo) { const q = Math.min(this.tr.ancho(pr.s).road, this.tr.ancho(pr.s + v * 0.8).road) - 1.7; for (let i = 0; i < op.length; i++) op[i] = clamp(op[i], -q, q); } let best = this.d, bc = 1e9;
       const obs = this.obs; obs.length = 0;
       if (!R.atajo) for (const q of trafico.v) { if (q.cam) continue; const ds = q.s - pr.s; if (ds > -4 && ds < (this.tr.carriles ? 210 : 130)) obs.push({ ds, d: q.d + (q.golpeado ? -(q.ox * Math.cos(P.en(q.s).yaw)) + q.oz * Math.sin(P.en(q.s).yaw) : 0), v: q.vact * q.dir, w: MEDIDAS[q.tipo][1] - 0.84, l: Math.max(0, MEDIDAS[q.tipo][0] - 2.05), o: null }); }
       for (const o of otros) { if (o === c) continue; const dx = o.x - c.x, dz = o.z - c.z; if (dx * dx + dz * dz > 3600) continue; const q = P.proyecta(o.x, o.z, pr.i + Math.round((dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw)) / P.paso)); if (q.dist < 20) obs.push({ ds: q.s - pr.s, d: q.d, v: o.vel, w: 0, l: 0, o }); }
       // imagina los próximos segundos en cada carril, moviéndose hacia él como de verdad se mueve, y ve contra quién pegaría
-      let tc = 9, vc = 0; for (const d of op) {
-        const [t, vo] = R.atajo ? [9, 0] : this.pega(pr.d, d, v, 0); let k = Math.abs(d - pr.d) * 0.22 + Math.abs(d - this.d0) * 0.1 + (this.tr.carriles && d < 0 ? 5 : 0) + (d === this.d ? 0 : 2.2) + (t < 3.6 ? 14 + (3.6 - t) * 9 : 0);
-        if (d < 0 && this.tr.carriles && (Math.abs(P.curva(pr.s + 60)) > 0.004 || obs.some((o) => o.v < 0 && o.d < 0.5 && o.ds > -6))) k += 60; // invade el otro sentido solo si se ve libre y es recta
+      let tc = 9, vc = 0; const zt = this.tr.zonaTrafico, contra = !!this.tr.carriles && (!zt || (pr.s > zt[0] - 120 && pr.s < zt[1] + 20)); for (const d of op) {
+        const [t, vo] = R.atajo ? [9, 0] : this.pega(pr.d, d, v, 0); let k = Math.abs(d - pr.d) * 0.22 + Math.abs(d - this.d0) * 0.1 + (contra && d < 0 ? 5 : 0) + (d === this.d ? 0 : 2.2) + (t < 3.6 ? 14 + (3.6 - t) * 9 : 0);
+        if (d < 0 && contra && (Math.abs(P.curva(pr.s + 60)) > 0.004 || obs.some((o) => o.v < 0 && o.d < 0.5 && o.ds > -6))) k += 60; // invade el otro sentido solo si se ve libre y es recta
         if (k < bc) { bc = k; best = d; tc = t; vc = vo; }
       }
       this.d = best;
@@ -68,11 +68,12 @@ export class Bot {
     // irse sobre el jugador: se empareja, busca su llanta trasera o su puerta, y tira el volante
     const A = this.caza(dt, R === main, P, pr, v, avance), pega = !!A && this.ataque!.fase === 1;
     const sale = this.carril === null || R !== main ? 1 : clamp((avance - 20) / 90, 0, 1), linea = sale < 1 ? this.carril! + (this.d - this.carril!) * sale : A ? A.d : this.d, meta = clamp(linea, puente ? 3 : this.tr.carriles ? -6 : -9, puente ? 15.5 : this.tr.carriles ? 6.2 : 9);
+    const meta1 = this.tr.ancho && R === main ? clamp(meta, -(this.tr.ancho(pr.s + v * 0.4).road - 1.3), this.tr.ancho(pr.s + v * 0.4).road - 1.3) : meta;
     // volante: gira lo que pide la calle más lo que falta para llegar a su línea, y frena el movimiento de lado antes de pasarse
     const av = Math.max(6, Math.abs(v)), yc = P.en(pr.s, 0, TMP).yaw, vd = (this.vd = -c.vx * Math.cos(yc) + c.vz * Math.sin(yc)), k = P.curva(pr.s + v * 0.38), tope = Math.min(av / 5.2, (CAR.GLAT * c.esp.agarre) / av, 1.9);
-    const ya = clamp(-(c.yawRate - P.curva(pr.s + v * (amplia ? 0.2 : 0.3)) * v) * v, -14, 14) * 0.3, lat = clamp((meta - pr.d - (vd + ya * 0.4) * 0.3) * (pega ? 7 : 3.6), -11, 11) - (vd + ya) * (pega ? 2.6 : 3.1); this.inp.steer = clamp(-(k * v - lat / av) / tope, -1, 1); // adelanta 0.3 s: lo que tardan en responder volante y llantas
+    const ya = clamp(-(c.yawRate - P.curva(pr.s + v * (amplia ? 0.2 : 0.3)) * v) * v, -14, 14) * 0.3, lat = clamp((meta1 - pr.d - (vd + ya * 0.4) * 0.3) * (pega ? 7 : 3.6), -11, 11) - (vd + ya) * (pega ? 2.6 : 3.1); this.inp.steer = clamp(-(k * v - lat / av) / tope, -1, 1); // adelanta 0.3 s: lo que tardan en responder volante y llantas
     // velocidad segura por curvatura dentro de la distancia de frenado
-    let vs = 999; const ag = (this.perfil?.curva ?? 1) * c.esp.agarre * (amplia ? 12 + 3 * this.habilidad : 11 + 3 * this.habilidad) * (1 - 0.12 * c.nPonchadas);
+    let vs = 999; const ag = (this.perfil?.curva ?? 1) * c.esp.agarre * (amplia ? 12 + 3 * this.habilidad : 11 + 3 * this.habilidad) * (1 - 0.12 * c.nPonchadas) * (this.tr.agarre?.(pr.s + v * 0.8) ?? 1);
     for (let a = 0; a < 8 + (v * v) / 24; a += P.paso * 2) { const k = Math.abs(P.curva(pr.s + a)); if (k > 0.002) vs = Math.min(vs, Math.sqrt(ag / k + 2 * 12 * Math.max(0, a - 4))); }
     if (R.atajo) vs = Math.min(vs, 25 + 4 * this.habilidad);
     let techo = c.esp.vmax * (this.perfil?.punta ?? 1) * (57 + 8 * this.habilidad); const [am, ak] = this.perfil?.afloja ?? [40, 0.12]; if (delta > am) techo *= 1 - Math.min(ak, (delta - am) / 1500); // si se escapa, afloja; nunca corre de más

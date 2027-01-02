@@ -1,10 +1,10 @@
 import type { CarSim } from '../car/physics';
 
-export type TrackId = 'nudo' | 'puente' | 'ciudad';
-export const PISTAS: { id: TrackId; nombre: string; lema: string }[] = [{ id: 'nudo', nombre: 'El Nudo', lema: 'Curvas, puentes que se cruzan y doble sentido' }, { id: 'puente', nombre: 'Puente Infinito', lema: 'Recta, tráfico en contra y rebufo' }, { id: 'ciudad', nombre: 'Ciudad Callejera', lema: 'Callejones, rampas y atajos' }];
+export type TrackId = 'nudo' | 'puente' | 'ciudad' | 'costa' | 'sierra';
+export const PISTAS: { id: TrackId; nombre: string; lema: string }[] = [{ id: 'nudo', nombre: 'El Nudo', lema: 'Curvas, puentes que se cruzan y doble sentido' }, { id: 'puente', nombre: 'Puente Infinito', lema: 'Recta, tráfico en contra y rebufo' }, { id: 'ciudad', nombre: 'Ciudad Callejera', lema: 'Callejones, rampas y atajos' }, { id: 'costa', nombre: 'Costa Neón', lema: 'Siete pisos en derrape y meta en la playa' }, { id: 'sierra', nombre: 'Sierra Colmillo', lema: 'Montaña larga para conocer tu coche' }];
 export const nombrePista = (id: TrackId) => PISTAS.find((p) => p.id === id)!.nombre;
 /** `gx`,`gz`: pendiente cuando se pisa una rampa; así las llantas saben con qué velocidad las empuja hacia arriba. */
-export interface Suelo { h: number; borde: boolean; gx?: number; gz?: number }
+export interface Suelo { h: number; borde: boolean; gx?: number; gz?: number; /** 1 = pavimento seco; la arena y el pasto agarran menos. */ agarre?: number }
 export interface Muestra { x: number; y: number; z: number; yaw: number; k: number }
 
 /** Contrato entre la pista (lógica pura) y el resto del juego. */
@@ -21,6 +21,8 @@ export interface Track {
   /** Posición segura para rescate cerca del avance s. */
   rescate(s: number, c: CarSim): { x: number; y: number; z: number; yaw: number };
   enPits(c: CarSim): boolean;
+  /** Anchos del tramo, donde cambian: rodada, pared y techo. */ ancho?(s: number): { road: number; pared: number; techo: number }; /** Agarre del piso a lo largo del camino. */ agarre?(s: number): number; /** Único tramo con tráfico. */ zonaTrafico?: [number, number];
+  /** Muebles ya tumbados en esta carrera, por su número. */ rotos?: Set<number>; reinicia?(): void;
   /** Rutas que puede tomar un bot entre checkpoints. */
   rutas: Ruta[];
   /** Tráfico: carriles de cada sentido y calles que cruzan por arriba o por abajo. Sin esto, uno por sentido. */

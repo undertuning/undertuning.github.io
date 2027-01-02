@@ -10,7 +10,7 @@ export const env = {
   uFog: { value: new Vector3(60, 420, 1) }, // inicio, fin, máximo
   uSun: { value: new Vector3(0, 0.05, 1) },
   uTime: { value: 0 },
-  uLunaD: { value: new Vector3(-0.4, 0.55, 0.62).normalize() }, uLunaC: { value: new Vector3() }, uAmb: { value: new Vector3() }, uLluvia: { value: 0 }, // luz de luna: de dónde viene y su color; luz que se suma a todo y qué tanto llueve
+  uLunaD: { value: new Vector3(-0.4, 0.55, 0.62).normalize() }, uLunaC: { value: new Vector3() }, uAmb: { value: new Vector3() }, uAmbU: { value: new Vector3() }, uLluvia: { value: 0 }, uNoche: { value: 1 }, uVidA: { value: new Vector3(0.34, 0.17, 0.4) }, uVidB: { value: new Vector3(0.09, 0.11, 0.3) }, // luz de luna: de dónde viene y su color; luz que se suma a todo y qué tanto llueve
   uLuz: { value: new Vector4(0, -99, 0, 1) }, uLuzC: { value: new Vector3() }, // la lumbre: posición, alcance y color
 };
 /** Una sola luz de fuego en escena: la del escape, la del motor en llamas o la de una explosión; gana la más fuerte. */
@@ -152,5 +152,49 @@ export function haloMaterial(tex = 'round', dobla = false): ShaderMaterial {
     fragmentShader: `in vec3 vC; in vec2 vUv; in vec3 vW; out vec4 o; uniform sampler2D uTex; uniform vec3 uFog;
       void main(){ float a = texture(uTex, vUv).a; float l = distance(vW, cameraPosition);
         o = vec4(vC * a * (1.0 - smoothstep(uFog.x, uFog.y, l) * uFog.z) * smoothstep(1.0, 6.0, l), 1.0); }`,
+  });
+}
+
+/**
+ * Piso de las pistas por tramos: uv.x = distancia al centro, uv.y = avance, uv.z = qué es (2 bulevar, 3 carretera de montaña, 4 arena,
+ * 5 concreto de estacionamiento, 6 banqueta) y uv.w = medio ancho de rodada, o qué tan mojada está la arena.
+ */
+export function pisoTrazo(): ShaderMaterial {
+  return new ShaderMaterial({
+    glslVersion: GLSL3, uniforms: { ...env, uTex: { value: assets().ground } },
+    vertexShader: 'in vec3 color; in vec4 uvl; out vec3 vC, vW; out vec4 vU; void main(){ vC = color; vU = uvl; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: /* glsl */ `
+      in vec3 vC, vW; in vec4 vU; out vec4 o; uniform sampler2D uTex; uniform float uTime, uNoche; uniform vec3 uLunaC; ${FOG_GLSL}${LUMBRE_GLSL}
+      float line(float x, float w){ float f = fwidth(x); return 1.0 - smoothstep(w - f, w + f, abs(x)); }
+      void main(){
+        vec3 T = texture(uTex, vW.xz / 21.0).rgb; float g = texture(uTex, vW.zx / 6.3).g, g2 = texture(uTex, vW.xz / 1.9).g, a = abs(vU.x), k = vU.z; vec3 V = normalize(vW - cameraPosition), c; float fr = pow(1.0 - abs(V.y), 3.0), es = max(dot(reflect(V, normalize(vec3((g2 - 0.5) * 0.3, 1.0, (g - 0.5) * 0.3))), normalize(uSun)), 0.0);
+        if (k < 3.5) { // asfalto
+          c = vC * (0.42 + 0.4 * T.g + 0.34 * g + 0.44 * g2) * (1.0 - 0.34 * T.b); c *= 1.0 - 0.12 * exp(-pow((a - 1.5) * 1.6, 2.0)) * (0.5 + 0.5 * T.g); float wear = 0.62 + 0.5 * g; vec3 B = vec3(0.95, 0.93, 0.90) * (0.2 + 0.95 * vC), A = vec3(1.0, 0.68, 0.16) * (0.25 + 1.0 * vC);
+          if (k < 2.5) { float mk = max(line(a - 4.15, 0.07) * step(fract(vU.y / 9.0), 0.4), line(a - vU.w + 0.35, 0.07)); c = mix(c, B, mk * wear * 0.85); c = mix(c, A, line(a - 0.2, 0.07) * wear * 0.95); }
+          else { c = mix(c, B, max(line(vU.x, 0.07) * step(fract(vU.y / 12.0), 0.35), line(a - vU.w + 0.45, 0.09)) * wear * 0.9); }
+          c += uLunaC * pow(es, 30.0) * 0.5 * fr;
+        } else if (k < 4.5) { // arena: surcos de llanta, ondas del viento y orilla mojada
+          float on = sin(vU.y * 2.6 + sin(vU.x * 0.7) * 1.6 + g * 3.0), ro = exp(-pow((a - 2.4) * 1.3, 2.0)) + 0.7 * exp(-pow((a - 5.6) * 1.2, 2.0)); c = vC * (0.8 + 0.16 * T.g + 0.2 * g + 0.2 * g2 + 0.035 * on * (1.0 - vU.w)); c *= 1.0 - 0.15 * ro * (0.5 + 0.5 * g) * (1.0 - vU.w); c *= 1.0 - 0.1 * ro * step(0.6, fract(vU.y * 2.2 + floor(a))) * (1.0 - vU.w);
+          c = mix(c, c * vec3(0.52, 0.50, 0.55), vU.w); c += uLunaC * (pow(es, 60.0) * 1.3 + pow(es, 8.0) * 0.25) * vU.w;
+        } else if (k < 5.5) { // concreto pulido
+          c = vC * (0.74 + 0.16 * T.g + 0.16 * g + 0.12 * g2); c *= 1.0 - 0.24 * max(line(fract(vU.y / 5.0) - 0.5, 0.012), 0.0); c *= 1.0 - 0.3 * smoothstep(0.55, 0.8, T.b); c = mix(c, vec3(1.0, 0.74, 0.16) * (0.2 + vC), line(a - vU.w + 0.3, 0.08) * (0.6 + 0.4 * g)); vec2 q = vec2(vU.x, fract(vU.y / 16.0) * 16.0 - 5.0); float fl = step(abs(q.x), 0.16) * step(0.0, q.y) * step(q.y, 2.2) + step(abs(q.x), (4.0 - q.y) * 0.32) * step(2.2, q.y) * step(q.y, 4.0); c = mix(c, vec3(0.95) * (0.2 + vC), min(1.0, fl) * (0.55 + 0.4 * g)); c += vC * fr * 0.55 * g2;
+        } else c = vC * (0.72 + 0.16 * T.g + 0.2 * g2) * (1.0 - 0.3 * max(line(fract(vU.y / 2.0) - 0.5, 0.01), line(fract(vU.x / 2.0) - 0.5, 0.01)));
+        c += (c * 1.4 + 0.12) * lumbre(vW); o = vec4(fogged(c, vW), 1.0);
+      }`,
+  });
+}
+/** Lámina de agua que sube y baja por la arena, con su espuma. uv.x = metros desde el borde seco, uv.y = avance. */
+export function olaMaterial(mar: [number, number, number], espuma: [number, number, number]): ShaderMaterial {
+  return new ShaderMaterial({
+    glslVersion: GLSL3, transparent: true, depthWrite: false, side: DoubleSide, uniforms: { ...env, uMar: { value: new Vector3(...mar) }, uEsp: { value: new Vector3(...espuma) }, uTex: { value: assets().ground } },
+    vertexShader: 'in vec4 uvl; out vec3 vW; out vec2 vU; void main(){ vU = uvl.xy; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: /* glsl */ `
+      in vec3 vW; in vec2 vU; out vec4 o; uniform float uTime; uniform vec3 uMar, uEsp, uLunaC; uniform sampler2D uTex; ${FOG_GLSL}
+      void main(){
+        float n = texture(uTex, vW.xz / 17.0).g, m = texture(uTex, vW.zx / 5.0 + uTime * 0.02).g, s = vU.y; float f = uTime * 0.62 + sin(s * 0.021) * 2.2 + n * 1.3, lam = 0.5 + 0.5 * sin(f), b = 2.0 + 6.5 * (1.0 - lam) + 1.6 * sin(s * 0.11 + uTime * 0.3) + n * 1.6;
+        float d = vU.x - b, dentro = smoothstep(0.0, 0.35, d), esp = exp(-abs(d) * (sin(f + 1.57) > 0.0 ? 1.1 : 2.2)) * smoothstep(0.25, 0.6, m + 0.25), ola = 0.0; for (int i = 0; i < 3; i++) { float q = fract(uTime * 0.075 + float(i) / 3.0 + n * 0.1 + sin(s * 0.013 + float(i)) * 0.07), x = 46.0 - 36.0 * q, w = 0.5 + 1.6 * q; ola += smoothstep(w, 0.0, abs(vU.x - x - sin(s * 0.06 + float(i) * 2.0) * 1.6)) * smoothstep(0.0, 0.25, q) * smoothstep(1.0, 0.86, q) * (0.45 + 0.55 * smoothstep(0.35, 0.6, m)); }
+        vec3 V = normalize(vW - cameraPosition); float fr = pow(1.0 - abs(V.y), 3.0); vec3 c = mix(uMar * 1.35, uMar, smoothstep(0.0, 16.0, d)) + uLunaC * pow(max(dot(reflect(V, normalize(vec3((m - 0.5) * 0.25, 1.0, (n - 0.5) * 0.25))), normalize(uSun)), 0.0), 40.0) * 0.9; float a = dentro * mix(0.42, 0.94, smoothstep(0.0, 9.0, d)) * (0.8 + 0.2 * fr), e = min(1.0, esp * 0.9 + ola * step(0.5, d)); c = mix(c, uEsp, e); a = max(a, e * 0.92); a = max(a, smoothstep(-5.0, 0.0, d) * (1.0 - dentro) * 0.16);
+        o = vec4(fogged(c, vW), a * smoothstep(60.0, 50.0, vU.x));
+      }`,
   });
 }

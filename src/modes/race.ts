@@ -21,7 +21,7 @@ export class Carrera {
   private jauria: Jauria = { activos: 0, gracia: 0 }; private tRep = 0; corredores: Corredor[] = []; yo: Corredor; trafico: Trafico; t = -3.6; estado: 'cuenta' | 'corriendo' | 'fin' = 'cuenta'; avisos: Aviso[] = []; grab = new Grabadora();
   estilo = 0; combo = 0; private tCombo = 0; rebases = 0; private cerca = new Map<number, number>(); rebufoOn = false; tPits = 0; private acc = 0; private nCuenta = 4; private atajoAct = ''; contrario = 0; golpes = 0; atajos = new Set<string>();
   constructor(public cfg: Config) {
-    const tr = cfg.track; if (tr instanceof CityTrack) tr.reinicia();
+    const tr = cfg.track; tr.reinicia?.();
     this.trafico = new Trafico(tr, cfg.semilla, cfg.densidad ?? 1);
     const nuevo = (nombre: string, setup: Setup, slot: number): Corredor => { const sim = new CarSim(especificacion(setup.piezas.carroceria)), p = tr.salida(slot); sim.coloca(p.x, p.y, p.z, p.yaw); sim.hint = tr.camino.proyecta(p.x, p.z, -1, p.y).i; return { nombre, sim, setup, bot: null, avance: -5, max: -5, cp: 0, parciales: [], fin: null, pos: 1, tVolcado: 0, fuera: false }; };
     const orden = cfg.rivales.length < 2 ? [1, 2] : [1, 0, 2, 3]; // todos en la misma línea; el jugador, en un carril del centro

@@ -4,7 +4,7 @@ import { Nube } from './particulas';
 import { mulberry32 } from './rng';
 
 const r = mulberry32(1), rr = (a: number, b: number) => a + (b - a) * r();
-interface Humo { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; T: number; s0: number; s1: number; g: number; w: number; cara: number; c: number; a: number; piso: number; roce: number }
+interface Humo { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; T: number; s0: number; s1: number; g: number; w: number; cara: number; c: number; a: number; piso: number; roce: number; /** Tinte del polvo; sin él, gris. */ tinte?: [number, number, number] }
 interface Chispa { /** Pavesa: no deja raya. */ corta?: boolean; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; T: number; piso: number; g: number }
 interface Destello { x: number; y: number; z: number; t: number; T: number; s: number; r: number }
 interface Llama { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; T: number; s: number; r: number; w: number; cara: number; c: Color | null; piso: number; roce: number }
@@ -16,7 +16,7 @@ export class Efectos {
   group = new Group(); private nube = new Nube(210); private sm: InstancedMesh; private h: Humo[] = []; private s: Chispa[] = []; private sueltos: Suelto[] = [];
   private lm: InstancedMesh; private f: Llama[] = []; private l: Lasca[] = []; private dm: InstancedMesh; private d: Destello[] = [];
   private o = new Object3D(); private col = new Color(); private q = new Quaternion(); private up = new Vector3(0, 0, 1); private v = new Vector3(); private m = new Matrix4(); private pv = new Vector3(); private ps = new Vector3();
-  private marcas: Mesh; private mp: Float32Array; private mc: Float32Array; private mi = 0; private NM = 420; private ult = new Map<number, [number, number, number]>(); factor = 1; /** Orientación de la cámara: los destellos siempre la miran. */ ojo: Quaternion | null = null;
+  private marcas: Mesh; private mp: Float32Array; private mc: Float32Array; private mi = 0; private NM = 760; private ult = new Map<number, [number, number, number]>(); factor = 1; /** Orientación de la cámara: los destellos siempre la miran. */ ojo: Quaternion | null = null;
   constructor(noche: boolean) {
     this.sm = new InstancedMesh(new OctahedronGeometry(0.5, 0), new MeshBasicMaterial({ blending: AdditiveBlending, transparent: true, depthWrite: false, fog: false }), 240);
     this.dm = new InstancedMesh(new PlaneGeometry(1, 1), glowMaterial('round'), 12);
@@ -38,6 +38,8 @@ export class Efectos {
     const v = Math.hypot(vx, vz) || 1, lx = (vz / v) * lado, lz = (-vx / v) * lado, arr = rr(0.34, 0.72), c = (noche ? 0.86 : 0.97) * rr(0.94, 1.05);
     this.nace({ x: x + rr(-0.12, 0.12), y: piso + rr(0.14, 0.26), z: z + rr(-0.12, 0.12), vx: vx * arr + lx * rr(0.5, 2.2), vy: rr(0.5, 1.5), vz: vz * arr + lz * rr(0.5, 2.2), t: 0, T: rr(0.7, 1.25) + k * 0.55, s0: 0.5 + k * 0.35, s1: rr(2, 3.1) * (0.65 + k * 0.5), g: rr(0, 6.28), w: rr(-1.3, 1.3), cara: Math.floor(rr(0, 4)), c, a: 0.3 + 0.42 * k, piso, roce: 2.6 });
   }
+  /** Polvo de arena o de tierra que levanta una llanta. */
+  polvo(x: number, piso: number, z: number, vx: number, vz: number, k: number, arena: boolean, noche: boolean) { const q = noche ? 0.5 : 1; this.nace({ x: x + rr(-0.15, 0.15), y: piso + rr(0.08, 0.2), z: z + rr(-0.15, 0.15), vx: vx * rr(0.2, 0.55) + rr(-1.2, 1.2), vy: rr(0.7, 2.3) * (0.5 + k), vz: vz * rr(0.2, 0.55) + rr(-1.2, 1.2), t: 0, T: rr(0.6, 1.1) + k * 0.4, s0: 0.35 + k * 0.25, s1: rr(1.5, 2.6) * (0.55 + k * 0.6), g: rr(0, 6.28), w: rr(-1, 1), cara: Math.floor(rr(0, 4)), c: 1, a: (arena ? 0.5 : 0.36) * (0.5 + 0.5 * k), piso, roce: 2.4, tinte: arena ? [0.96 * q, 0.82 * q, 0.56 * q] : [0.62 * q, 0.56 * q, 0.42 * q] }); }
   chispas(x: number, y: number, z: number, n: number, vx = 0, vz = 0, piso = y - 0.5) {
     for (let i = 0; i < n * this.factor; i++) { if (this.s.length >= 240) this.s.shift(); const a = rr(0, 6.28), q = rr(1.5, 7); this.s.push({ x, y, z, vx: vx * 0.6 + Math.cos(a) * q, vy: rr(1, 6), vz: vz * 0.6 + Math.sin(a) * q, t: 0, T: rr(0.25, 0.7), piso, g: rr(0.8, 1.3) }); }
   }
@@ -82,7 +84,7 @@ export class Efectos {
   update(dt: number, ojo?: { x: number; y: number; z: number }) {
     const N = this.nube; N.empieza(); let n = 0; const mueve = (p: Humo | Llama) => { const k = Math.exp(-p.roce * dt); p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vx *= k; p.vz *= k; if (p.roce) p.vy *= Math.exp(-p.roce * 0.45 * dt); };
     if (!this.h.length && !this.s.length && !this.sueltos.length && !this.f.length && !this.l.length && !this.d.length && !this.bum) { this.dm.count = this.sm.count = this.lm.count = 0; N.termina(); return; }
-    this.h = this.h.filter((p) => (p.t += dt) < p.T); for (const p of this.h) { if (p.t < 0) continue; mueve(p); const t = p.t / p.T, s = p.s0 + (p.s1 - p.s0) * (1 - (1 - t) ** 2.2); N.pon({ x: p.x, y: Math.max(p.y, p.piso + s * 0.22), z: p.z, s, t, giro: p.g + p.w * p.t, cara: p.cara, fuego: false, r: p.c, g: p.c * 0.98, b: p.c * 1.03, a: p.a * Math.min(1, t * 9 + 0.35) * (1 - t) ** 0.9, piso: p.piso, alto: 1 }); }
+    this.h = this.h.filter((p) => (p.t += dt) < p.T); for (const p of this.h) { if (p.t < 0) continue; mueve(p); const t = p.t / p.T, s = p.s0 + (p.s1 - p.s0) * (1 - (1 - t) ** 2.2); N.pon({ x: p.x, y: Math.max(p.y, p.piso + s * 0.22), z: p.z, s, t, giro: p.g + p.w * p.t, cara: p.cara, fuego: false, r: p.tinte ? p.tinte[0] : p.c, g: p.tinte ? p.tinte[1] : p.c * 0.98, b: p.tinte ? p.tinte[2] : p.c * 1.03, a: p.a * Math.min(1, t * 9 + 0.35) * (1 - t) ** 0.9, piso: p.piso, alto: 1 }); }
     if (this.f.length) { const nuevos: Humo[] = []; this.f = this.f.filter((p) => { p.t += dt; if (p.t < p.T) return true; if (!p.c && r() < 0.3 * this.factor + 0.08) nuevos.push({ x: p.x, y: p.y, z: p.z, vx: p.vx * 0.8, vy: rr(1, 2.2), vz: p.vz * 0.8, t: 0, T: rr(0.8, 1.5), s0: p.s * 0.8, s1: p.s * rr(1.8, 2.6), g: p.r, w: p.w * 0.4, cara: p.cara, c: rr(0.06, 0.16), a: 0.5, piso: p.piso, roce: 1.4 }); return false; }); for (const q of nuevos) this.nace(q);
       for (const p of this.f) { if (p.t < 0) continue; mueve(p); const t = p.t / p.T, s = p.s * (0.55 + 0.75 * Math.sqrt(t)); N.pon({ x: p.x, y: p.y, z: p.z, s, t, giro: p.roce ? p.r + p.w * p.t : Math.sin(p.r + p.t * 9) * 0.35, cara: p.cara, fuego: true, r: p.c ? p.c.r : 1, g: p.c ? p.c.g : 0.46, b: p.c ? p.c.b : 0.12, a: Math.min(1, 0.4 + t * 8) * (1 - t * t * 0.5), piso: -99, alto: p.roce ? 1 : 1.55 }); } }
     if (this.bum) { const b = this.bum; b.t += dt; const q = Math.max(0, 1 - b.t / 0.85); if (q <= 0) this.bum = null; else lumbre.suma(b.x, b.y, b.z, 8 + 7 * q, 2.4 * q * q, 1.15 * q * q, 0.4 * q * q); }

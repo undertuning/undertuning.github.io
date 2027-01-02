@@ -3,7 +3,7 @@ import type { Entrada } from '../game/input';
 import { Controles } from './controles';
 import { TURBO } from '../car/physics';
 import { Oleaje, type EstadoTurbo } from './oleaje';
-import { RECTS } from '../track/cityLayout';
+import { CURVAS, RECTS } from '../track/cityLayout';
 import { $, h, reloj, signo } from './dom';
 
 /** Coche visto desde arriba, de una pieza: las zonas son la misma carrocería teñida, con vidrios, faros y costuras encima. */
@@ -34,7 +34,7 @@ export class Hud {
   pop(html: string, dur = 1.3) { const p = $(this.el, '[data-pop]'); p.innerHTML = html; this.tPop = dur; }
   private E = 0.62; private ox = 20; private oz = 170;
   private dibujaPlano() {
-    if (this.c.cfg.track.id === 'nudo') return this.planoTrazo(); const c = document.createElement('canvas'), E = this.E; c.width = 800 * E; c.height = 960 * E; const x = c.getContext('2d')!; for (const p of [0, 1]) for (const r of RECTS) { const at = r.atajo && r.tipo !== 'lote', m = p ? 0 : 5; x.fillStyle = p ? (at ? '#35d9ee' : r.tipo === 'lote' ? '#8f7fa8' : '#f6e9dc') : '#160e22'; const g = p && !at && r.tipo !== 'lote' ? 3 : 0; x.fillRect((r.x0 + 20 - m + g) * E, (r.z0 + 170 - m + g) * E, (r.x1 - r.x0 + 2 * m - 2 * g) * E, (r.z1 - r.z0 + 2 * m - 2 * g) * E); } return c; }
+    if (this.c.cfg.track.id !== 'ciudad') return this.planoTrazo(); const c = document.createElement('canvas'), E = this.E; c.width = 800 * E; c.height = 960 * E; const x = c.getContext('2d')!; for (const p of [0, 1]) for (const r of RECTS) { const at = r.atajo && r.tipo !== 'lote', m = p ? 0 : 5; x.fillStyle = p ? (at ? '#35d9ee' : r.tipo === 'lote' ? '#8f7fa8' : '#f6e9dc') : '#160e22'; const g = p && !at && r.tipo !== 'lote' ? 3 : 0; x.fillRect((r.x0 + 20 - m + g) * E, (r.z0 + 170 - m + g) * E, (r.x1 - r.x0 + 2 * m - 2 * g) * E, (r.z1 - r.z0 + 2 * m - 2 * g) * E); } x.lineJoin = 'round'; for (const p of [0, 1]) for (const q of CURVAS) { x.strokeStyle = p ? '#f6e9dc' : '#160e22'; x.lineWidth = (q.W(q.largo / 2) * 2 + (p ? -6 : 10)) * E; x.beginPath(); for (let i = 0; i < q.c.n; i++) x.lineTo((q.c.X[i] + 20) * E, (q.c.Z[i] + 170) * E); x.stroke(); } return c; }
   /** Plano de una pista por trazo: lo que va arriba se pinta después, así se lee qué calle cruza por encima. */
   private planoTrazo() {
     const tr = this.c.cfg.track, k = tr.camino, E = this.E, c = document.createElement('canvas'), x = c.getContext('2d')!, m = 40; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < k.n; i++) { x0 = Math.min(x0, k.X[i]); x1 = Math.max(x1, k.X[i]); z0 = Math.min(z0, k.Z[i]); z1 = Math.max(z1, k.Z[i]); } this.ox = m - x0; this.oz = m - z0; c.width = (x1 - x0 + 2 * m) * E; c.height = (z1 - z0 + 2 * m) * E; x.lineCap = 'round'; x.lineJoin = 'round';
