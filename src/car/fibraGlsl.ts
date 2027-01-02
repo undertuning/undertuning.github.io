@@ -14,7 +14,7 @@ vec3 fibra(vec3 p, vec3 n, vec3 V, vec3 pint){ vec3 a = abs(n); vec2 u; vec3 ex,
   if (uTej.w > 0.5 && uTej.w < 1.5) { // forjado: hojuelas al azar, cada una con su propio brillo
     vec2 s = u * 21.0, c = floor(s); float d = 9.0, h = 0.0; for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) { vec2 o = c + vec2(float(i), float(j)); float r = azar2(o), t = r * 6.283; vec2 k = s - o - 0.5 - 0.42 * vec2(cos(r * 40.0), sin(r * 71.0)); k = vec2(k.x * cos(t) + k.y * sin(t), (k.y * cos(t) - k.x * sin(t)) * 2.1); float e = max(abs(k.x), abs(k.y)) + r * 0.25; if (e < d) { d = e; h = r; } }
     float b = pow(abs(cos(h * 6.283 + vx * 3.0 + vy * 2.0)), 2.0); return hilo * (0.35 + 1.1 * h) + vec3(0.1, 0.105, 0.115) * b * (0.35 + 0.65 * h); }
-  vec2 s = u * 62.0, c = floor(s), f = fract(s); float px = max(fwidth(s.x), fwidth(s.y)), lej = smoothstep(0.35, 1.1, px), urd = step(mod(c.x + c.y, 4.0), 1.5); // sarga 2x2
+  vec2 s = u * 62.0, c = floor(s), f = fract(s); float px = max(fwidth(s.x), fwidth(s.y)), lej = smoothstep(0.18, 0.6, px), urd = step(mod(c.x + c.y, 4.0), 1.5); // sarga 2x2
   float tr = mix(f.x, f.y, urd), lomo = 1.0 - pow(abs(tr - 0.5) * 2.0, 2.0) * 0.55, br = mix(1.0 - 0.75 * abs(vy), 1.0 - 0.75 * abs(vx), urd); br *= br;
   if (uTej.w < 0.5) hilo = mix(vec3(0.011, 0.012, 0.015), hilo, urd); // el hilo de color va en un solo sentido, sobre negro
   float fino = 0.9 + 0.2 * sin(tr * 25.0); vec3 A = hilo * 0.55 + (hilo * 1.5 + vec3(0.05, 0.052, 0.058)) * br * lomo * fino, B = hilo * 0.9 + vec3(0.02); return mix(A, B, lej); }`;

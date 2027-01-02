@@ -35,7 +35,7 @@ export function normaliza(s: unknown): Setup {
 export function setupAleatorio(seed: number, fijo: Partial<Record<Slot, string>> = {}, placa = 'BOT'): Setup {
   const r = mulberry32(seed), s = structuredClone(DEFAULT_SETUP);
   for (const k of SLOTS) s.piezas[k] = fijo[k] ?? (SLOTS_FIJOS.includes(k) ? DEFAULT_SETUP.piezas[k] : pick(r, piezasDe(k).filter((p) => (k === 'carroceria' ? p.origen === 'gratis' : !p.fabrica))).id);
-  if (!fijo.vinil && r() < 0.5) s.piezas.vinil = 'vinil_nada';
+  if (!fijo.vinil && r() < 0.5) s.piezas.vinil = 'vinil_nada'; if (!fijo.tejido && s.piezas.tejido !== 'tejido_forjado') s.piezas.tejido = 'tejido_clasico'; // los hilos de color, solo si los elige alguien
   if (!fijo.neon && s.piezas.neon === 'neon_apagado') s.piezas.neon = 'neon_cian';
   s.vinilColor = pick(r, ['#ffffff', '#111118', '#ffb640', '#18cdf0', '#ff4fa3']); s.placa = placa; s.ajuste = { diamD: 16 + Math.floor(r() * 4), diamT: 17 + Math.floor(r() * 3), offD: Math.round(20 - r() * 24), offT: Math.round(16 - r() * 28), altura: Math.round(-r() * 38), camber: -Math.round(r() * 5), franja: 20 + Math.floor(r() * 4) * 10, franjaP: 50, carbono: [0, 1, 0, 5, 9, 3, 0, 37][Math.floor(r() * 8)] }; if (!fijo.cara && r() < 0.6) s.piezas.cara = 'cara_nada';
   return s;
