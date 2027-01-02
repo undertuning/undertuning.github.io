@@ -8,8 +8,9 @@ import { BASURA, dentro, esAsfalto, MUROS, PITS, RAMPAS, RECTS, relieve, SOLIDOS
 import type { Parado } from '../car/trafficModel';
 import type { CityTrack } from './cityTrack';
 import { Capas, fachada, halo, NEON } from './facade';
-import { BASURAS, bolardo, cajaMadera, contenedor, conteinerMar, palmera, rampaMadera } from './props';
+import { BASURAS, bolardo, cajaMadera, cerezo, contenedor, conteinerMar, rampaMadera } from './props';
 import { Cielo } from './sky';
+import { FICHA, hayUrbano, Urbano, type Pieza } from './urbano';
 
 const C = 60, LUNA = new Vector3(-0.4, 0.75, 0.5).normalize();
 export const ambiente = (nx: number, ny: number, nz: number, y: number, o: RGB) => { const u = ny * 0.5 + 0.5, m = Math.max(0, nx * LUNA.x + ny * LUNA.y + nz * LUNA.z), a = 0.72 + 0.28 * Math.min(1, Math.max(0, y) / 1.4 + (ny > 0.6 ? 1 : 0)); o[0] = (0.17 + 0.08 * u + 0.08 * m) * a; o[1] = (0.14 + 0.08 * u + 0.09 * m) * a; o[2] = (0.2 + 0.12 * u + 0.13 * m) * a; };
@@ -25,8 +26,9 @@ export class CityScene implements Escena3D {
   group = new Group(); luces = new Luces(ambY); private cielo = new Cielo('noche', new Vector3(0, 0, 1)); private celdas: { g: Group; x: number; z: number; e: Mesh | null }[] = []; private mats: ShaderMaterial[] = [];
   private basura: { m: InstancedMesh; idx: number[]; tipo: string }[] = []; private bM: Float32Array = new Float32Array(0); private bC: Float32Array = new Float32Array(0); private trozoMat = new MeshBasicMaterial({ vertexColors: true, color: 0xb9a8c0 }); private tBas = 0; private o = new Object3D(); vista = 185;
   constructor(private tr: CityTrack | null, private espejo = true) {
-    this.niebla(); this.group.add(this.cielo);
+    this.niebla(); this.group.add(this.cielo, this.urb.group);
   }
+  urb = new Urbano(); private postes: { x: number; y: number; z: number; dx: number; dz: number }[] = [];
   private niebla() { env.uFogA.value.set(0.19, 0.12, 0.27); env.uFogB.value.set(0.22, 0.13, 0.29); env.uFog.value.set(45, 215, 0.95); env.uSun.value.set(0, 0.2, 1); }
   /** La ciudad se construye una vez y se reutiliza entre carreras. */
   cambia(tr: CityTrack) { this.tr = tr; this.niebla(); this.tBas = 0; }
@@ -37,22 +39,26 @@ export class CityScene implements Escena3D {
     // 1. luminarias
     for (const s of SOLIDOS) if (s.tipo === 'poste') this.poste(cel(s.x, s.z), s.x, s.z, s.yaw);
     // 2. fachadas sobre cada borde
-    let n = 0;
+    let n = 0; const ult: Pieza[] = [];
+    const elige = (q: number, t: string): Pieza | null => { if (!hayUrbano() || r() > 0.7) return null; const O: Pieza[] = t === 'industrial' ? ['taller', 'parking', 'deptos', 'taller'] : t === 'lote' ? ['taller', 'deptos', 'ramen'] : t === 'avenida' ? ['karaoke', 'konbini', 'deptos', 'ramen', 'parking', 'izakaya'] : ['ramen', 'izakaya', 'karaoke', 'taller', 'konbini', 'izakaya']; for (let k = 0; k < 6; k++) { const id = O[Math.floor(r() * O.length)], s = q - FICHA[id].w - 0.3; if (!ult.includes(id) && (s > 6 || (s > -0.3 && s < 0.8))) return id; } return null; };
     for (const w of MUROS) {
       const len = Math.abs(w.bx - w.ax) + Math.abs(w.bz - w.az), tx = w.nz, tz = -w.nx, inv = tx * (w.bx - w.ax) + tz * (w.bz - w.az) < 0, ox = inv ? w.bx : w.ax, oz = inv ? w.bz : w.az; let u = 0;
       while (u < len - 0.05) {
-        let q = range(r, 7.5, 13.5); if (len - u - q < 6) q = len - u; if (q > 17) q = len - u > 17 ? q / 2 : q; const px = ox + tx * (u + q / 2), pz = oz + tz * (u + q / 2), h = Math.min(relieve(ox + tx * u, oz + tz * u), relieve(ox + tx * (u + q), oz + tz * (u + q)));
-        const m = new Matrix4().set(tx, 0, w.nx, ox + tx * u, 0, 1, 0, h, tz, 0, w.nz, oz + tz * u, 0, 0, 0, 1), c = cel(px + w.nx * 2, pz + w.nz * 2); fachada(c as Capas, luz, r, m, q, w.tipo); u += q;
+        const casa = elige(len - u, w.tipo); let q = casa ? Math.min(len - u, FICHA[casa].w + 0.3) : range(r, 7.5, 13.5); if (!casa && len - u - q < 6) q = len - u; if (!casa && q > 17) q = len - u > 17 ? q / 2 : q; const px = ox + tx * (u + q / 2), pz = oz + tz * (u + q / 2), h = Math.min(relieve(ox + tx * u, oz + tz * u), relieve(ox + tx * (u + q), oz + tz * (u + q)));
+        const m = new Matrix4().set(tx, 0, w.nx, ox + tx * u, 0, 1, 0, h, tz, 0, w.nz, oz + tz * u, 0, 0, 0, 1), c = cel(px + w.nx * 2, pz + w.nz * 2); if (casa) { const f = FICHA[casa], kz = Math.min(1, 6.8 / f.d), v = r(); ult.push(casa); if (ult.length > 3) ult.shift(); this.urb.pon(casa, new Matrix4().set((tx * q) / (f.w + 0.3), 0, w.nx * kz, px, 0, 1, 0, h + 0.1, (tz * q) / (f.w + 0.3), 0, w.nz * kz, pz, 0, 0, 0, 1), luz, c.halo, v); c.fac.setMatrix(m); c.fac.panel([0, -3, -0.08], [q, 0, 0], [0, 3.1, 0], hex(0x3a3644), L.PLAIN, 1, 1, 4); c.fac.reset(); u += q; continue; } fachada(c as Capas, luz, r, m, q, w.tipo); u += q;
       }
       if (++n % 12 === 0) yield 0.05 + (0.3 * n) / MUROS.length;
     }
     // 3. cables entre edificios de los callejones y calles
     const cable = (a: V3, b: V3, flecha: number) => { const c = cel((a[0] + b[0]) / 2, (a[2] + b[2]) / 2).prop; let p = a; for (let k = 1; k <= 7; k++) { const t = k / 7, q: V3 = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - Math.sin(t * Math.PI) * flecha, a[2] + (b[2] - a[2]) * t]; c.bar(p, q, 0.055, hex(0x17141f), 0, 0.055, 3); p = q; } };
     for (const q of RECTS) { if (q.tipo === 'lote') continue; const v = q.eje === 'z', a = v ? q.z0 : q.x0, b = v ? q.z1 : q.x1, k0 = v ? q.x0 : q.z0, k1 = v ? q.x1 : q.z1; for (let t = a + 16; t < b - 16; t += range(r, 15, 26)) for (let k = 0; k < 2; k++) { const h = 7.2 + r() * 3, d = range(r, -7, 7), P = (e: number, f: number, y: number): V3 => { const X = v ? e : f, Z = v ? f : e; return [X, relieve(X, Z) + y, Z]; }; cable(P(k0 + 0.1, t, h), P(k1 - 0.1, t + d, h + r() * 1.5), 1.1 + r() * 0.8); } }
+    // de poste a poste sobre la misma banqueta
+    this.postes.forEach((a, i) => { let j = -1, D = 62; this.postes.forEach((q, k) => { const ax = Math.abs(a.dx) > 0.5, v = ax ? q.z - a.z : q.x - a.x, t = ax ? Math.abs(q.x - a.x) : Math.abs(q.z - a.z); if (k !== i && q.dx === a.dx && q.dz === a.dz && t < 1.5 && v > 4 && v < D) { D = v; j = k; } }); if (j < 0) return; const q = this.postes[j]; for (const [d, h] of [[-0.85, 9.15], [0.85, 9.15], [0.55, 8.15], [0.1, 6.7]]) cable([a.x + a.dx * d, a.y + h, a.z + a.dz * d], [q.x + q.dx * d, q.y + h, q.z + q.dz * d], 1.1); });
     // 4. utilería fija
     for (const s of SOLIDOS) {
       const y = relieve(s.x, s.z) + (esAsfalto(s.x, s.z) ? 0 : 0.15), c = cel(s.x, s.z), b = c.prop; if (s.tipo === 'poste') continue; b.place(s.x, y, s.z, s.yaw);
-      if (s.tipo === 'contenedor') contenedor(b, s.v); if (s.tipo === 'caja') cajaMadera(b, 1.45); if (s.tipo === 'conteinerMar') conteinerMar(b, s.v, s.l, s.w, s.h); if (s.tipo === 'palma') palmera(b, s.v); if (s.tipo === 'bolardo') bolardo(b);
+      if (s.tipo === 'contenedor' && hayUrbano() && s.v > 0.24) { b.reset(); this.urb.pon(s.v < 0.56 ? 'maquinas' : s.v < 0.8 ? 'botes' : 'yatai', new Matrix4().makeRotationY(s.yaw + Math.PI / 2).setPosition(s.x, y, s.z), luz, c.halo, s.v); continue; }
+      if (s.tipo === 'contenedor') contenedor(b, s.v); if (s.tipo === 'caja') cajaMadera(b, 1.45); if (s.tipo === 'conteinerMar') conteinerMar(b, s.v, s.l, s.w, s.h); if (s.tipo === 'palma') cerezo(b, s.v); if (s.tipo === 'bolardo') bolardo(b);
       if (s.tipo === 'auto') this.parados.push({ tipo: (Math.floor(s.v * 4) % 4) as Parado['tipo'], color: [0x8d8a92, 0x5b5762, 0x7a4a52, 0x4f6078, 0x8a7a5c][Math.floor(s.v * 5)], x: s.x, y, z: s.z, yaw: s.yaw, gol: [] });
       b.reset();
     }
@@ -92,11 +98,12 @@ export class CityScene implements Escena3D {
       const f = add(c.fac, mw); let e: Mesh | null = null; if (f && this.espejo) { e = new Mesh(f.geometry, me); e.matrixAutoUpdate = false; e.renderOrder = -2; g.add(e); } add(c.prop, mw); add(c.piso, mg, -1); add(c.halo, mh, 5); add(c.cono, mc, 5);
       this.group.add(g); this.celdas.push({ g, x: (i + 0.5) * C, z: (j + 0.5) * C, e }); if (++k % 6 === 0) yield 0.66 + (0.32 * k) / M.size;
     }
-    this.haceBasura(); for (const c of this.celdas) congela(c.g); congela(tm); yield 1;
+    this.urb.hornea(luz); this.haceBasura(); for (const c of this.celdas) congela(c.g); congela(tm); yield 1;
   }
+  private nPoste = 0;
   private poste(c: Celda, x: number, z: number, yaw: number) {
     const y = relieve(x, z), s = Math.abs(Math.sin(yaw)) > 0.5, b = c.prop, K = hex(0x5c5468); let dx = 0, dz = 0; for (const [a, d] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (esAsfalto(x + a * 2.4, z + d * 2.4)) { dx = a; dz = d; } void s;
-    b.cyl(x, y, z, 0.24, 0.19, 0.7, 6, K); b.bar([x, y + 0.6, z], [x, y + 6.4, z], 0.24, K, 0, 0.18, 6); b.bar([x, y + 6.4, z], [x + dx * 0.9, y + 7.05, z + dz * 0.9], 0.15, K); b.bar([x + dx * 0.9, y + 7.05, z + dz * 0.9], [x + dx * 2.1, y + 7.15, z + dz * 2.1], 0.13, K);
+    if (hayUrbano() && this.nPoste++ % 3) { this.urb.pon('poste', new Matrix4().makeRotationY(Math.atan2(dx, dz) + Math.PI / 2).setPosition(x, y, z), this.luces, c.halo, 0); this.postes.push({ x, y, z, dx, dz }); } else { b.cyl(x, y, z, 0.24, 0.19, 0.7, 6, K); b.bar([x, y + 0.6, z], [x, y + 6.4, z], 0.24, K, 0, 0.18, 6); } b.bar([x, y + 6.4, z], [x + dx * 0.9, y + 7.05, z + dz * 0.9], 0.15, K); b.bar([x + dx * 0.9, y + 7.05, z + dz * 0.9], [x + dx * 2.1, y + 7.15, z + dz * 2.1], 0.13, K);
     const lx = x + dx * 2.4, lz = z + dz * 2.4, ly = y + 7.12; b.box(lx, ly, lz, dx ? 0.95 : 0.42, 0.17, dz ? 0.95 : 0.42, K); b.box(lx, ly - 0.1, lz, dx ? 0.78 : 0.32, 0.06, dz ? 0.78 : 0.32, [1, 0.93, 0.68], L.EMIS); const W: RGB = [0.62, 0.45, 0.24]; halo(c.halo, lx, ly - 0.15, lz, 1.3, W); c.halo.quad([lx, ly - 1.4, lz + 1.3], [lx, ly - 1.4, lz - 1.3], [lx, ly + 1.1, lz - 1.3], [lx, ly + 1.1, lz + 1.3], W, L.EMIS);
     for (const [a, d] of [[1, 0], [0, 1]]) c.cono.quad([lx - a * 2.6, ly - 6.9, lz - d * 2.6], [lx + a * 2.6, ly - 6.9, lz + d * 2.6], [lx + a * 2.6, ly, lz + d * 2.6], [lx - a * 2.6, ly, lz - d * 2.6], [0.15, 0.1, 0.055], L.EMIS); this.luces.pon(lx, ly - 0.9, lz, [1, 0.74, 0.46], 1.25, 14);
   }
@@ -119,7 +126,7 @@ export class CityScene implements Escena3D {
   }
   private col = new Color(); private q: RGB = [0, 0, 0];
   update(x: number, y: number, z: number, _s: number, force = false) {
-    this.cielo.position.set(x, y * 0, z); const V = this.vista; for (const c of this.celdas) { const d = Math.hypot(c.x - x, c.z - z); c.g.visible = d < V + 45; if (c.e) c.e.visible = this.espejoOn && d < this.radioEspejo; }
+    this.urb.espejoOn = this.espejoOn; this.urb.update(x, z, this.vista, force); this.cielo.position.set(x, y * 0, z); const V = this.vista; for (const c of this.celdas) { const d = Math.hypot(c.x - x, c.z - z); c.g.visible = d < V + 45; if (c.e) c.e.visible = this.espejoOn && d < this.radioEspejo; }
     this.tBas -= 1; if (this.tBas <= 0 || force) { this.tBas = 12; for (const b of this.basura) { let n = 0; for (const i of b.idx) { const t = BASURA[i]; if (this.tr?.tirada.has(i) || (t.x - x) ** 2 + (t.z - z) ** 2 > 8100) continue; b.m.instanceMatrix.array.set(this.bM.subarray(i * 16, i * 16 + 16), n * 16); b.m.instanceColor!.array.set(this.bC.subarray(i * 3, i * 3 + 3), n * 3); n++; } b.m.count = n; b.m.instanceMatrix.needsUpdate = true; if (b.m.instanceColor) b.m.instanceColor.needsUpdate = true; } }
   }
   /** Refrescar ya la basura (tras un golpe). */
@@ -129,5 +136,5 @@ export class CityScene implements Escena3D {
   /** Coches estacionados: los dibuja el mismo modelo que el tráfico. */
   parados: Parado[] = [];
   espejoOn = true; radioEspejo = 125;
-  dispose() { this.mats.forEach((m) => m.dispose()); this.group.traverse((o) => { const m = o as Mesh; if (m.geometry) m.geometry.dispose(); }); this.celdas = []; this.basura = []; }
+  dispose() { this.urb.dispose(); this.mats.forEach((m) => m.dispose()); this.group.traverse((o) => { const m = o as Mesh; if (m.geometry) m.geometry.dispose(); }); this.celdas = []; this.basura = []; }
 }

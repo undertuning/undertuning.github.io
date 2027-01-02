@@ -1,7 +1,11 @@
 import {
   CanvasTexture, DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat, Texture, UnsignedByteType,
 } from 'three';
+import { KANA, PALABRAS } from './kana';
 import { mulberry32 } from './rng';
+
+/** Dónde está cada palabra en la capa de letreros: x, y, ancho y alto de 0 a 1. Las primeras 8 son verticales; las otras, horizontales. */
+export const LETRERO: [number, number, number, number][] = PALABRAS.map((_, i) => (i < 8 ? [i / 8, 0, 1 / 8, 0.5] : [((i - 8) % 2) / 2, 0.5 + Math.floor((i - 8) / 2) / 6, 0.5, 1 / 6]));
 
 /** Todas las texturas se dibujan por código: 0 KB de descarga y nunca pasan de 512 px. */
 const cv = (w: number, h = w) => {
@@ -50,7 +54,7 @@ function bricks(x: CanvasRenderingContext2D, S: number, rows: number, cols: numb
 }
 
 export function worldTextures(size = 512): DataArrayTexture {
-  const S = size, N = 9, data = new Uint8Array(S * S * 4 * N);
+  const S = size, N = 10, data = new Uint8Array(S * S * 4 * N);
   const paint: ((x: CanvasRenderingContext2D) => void)[] = [
     (x) => { x.fillStyle = g(214); x.fillRect(0, 0, S, S); facets(x, S, 5, 0.12, 3); },
     (x) => bricks(x, S, 12, 5, 11, 84),
@@ -92,6 +96,10 @@ export function worldTextures(size = 512): DataArrayTexture {
       for (let i = -4; i < 8; i += 2) { x.beginPath(); x.moveTo((i * S) / 4, 0); x.lineTo(((i + 1) * S) / 4, 0); x.lineTo(((i + 3) * S) / 4, S); x.lineTo(((i + 2) * S) / 4, S); x.fill(); }
     },
   ];
+  paint.push((x) => { // palabras de letrero: fondo encendido con letra oscura, o al revés
+    PALABRAS.forEach((w, i) => { const [u, v, a, h] = LETRERO[i], X = u * S, Y = v * S, W = a * S, H = h * S, osc = i % 3 === 1, n = w.length; x.fillStyle = g(osc ? 34 : 232); x.fillRect(X, Y, W, H); x.strokeStyle = g(osc ? 250 : 120); x.lineWidth = S / 170; x.strokeRect(X + S / 110, Y + S / 110, W - S / 55, H - S / 55); x.fillStyle = g(osc ? 252 : 26);
+      const vert = i < 8, k = vert ? Math.min(W * 0.8, (H * 0.9) / n) : Math.min(H * 0.78, (W * 0.9) / n); [...w].forEach((c, j) => { const p = KANA[c]; if (!p) return; x.save(); if (vert) { x.translate(X + W / 2, Y + H / 2 + (j - (n - 1) / 2) * k); if (c === 'ー') x.rotate(Math.PI / 2); } else x.translate(X + W / 2 + (j - (n - 1) / 2) * k, Y + H / 2); x.scale(k / 104, k / 104); x.translate(-50, -50); x.fill(new Path2D(p)); x.restore(); }); });
+  });
   paint.forEach((f, i) => {
     const [, x] = cv(S);
     x.save(); f(x); x.restore();

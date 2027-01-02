@@ -87,3 +87,11 @@ node tools/miniaturas.mjs defensas                                              
 ```
 
 Para otro coche: medir con `tools/banco/orto2.html`, agregar su línea en `corte.mjs` y su id en `CORTADOS` (`src/car/partes.ts`).
+
+## Ciudad (0.10.0)
+
+```
+node tools/piezas/ciudad.mjs carpeta-con-glb            # public/ciudad: modelos, texturas, retratos y fichas
+```
+
+Para otro edificio: agregar su línea en `A` (ancho en metros, triángulos y qué partes brillan), su nombre en `EDIFICIOS` y sus luces en `DA` (`src/track/urbano.ts`), y ponerlo en las listas de `nudoScene.ts` y `cityScene.ts`. El frente del modelo debe mirar a +X, como lo entrega Tripo.

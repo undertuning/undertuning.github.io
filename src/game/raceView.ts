@@ -4,6 +4,7 @@ import { reflejo } from '../car/carMaterial';
 import { TURBO } from '../car/physics';
 import { cargaCoche } from '../car/carga';
 import { cargaTrafico, TraficoModel } from '../car/trafficModel';
+import { cargaUrbano } from '../track/urbano';
 import { enFantasma } from '../modes/ghost';
 import type { Carrera } from '../modes/race';
 import { modeloDe, piezaDe, type Setup } from '../tuning/setup';
@@ -33,7 +34,7 @@ const CERO = [0, 0, 0, 0];
 let ciudadCache: { tr: CityTrack; es: CityScene } | null = null, nudoCache: NudoScene | null = null, obra: { p: Promise<NudoScene>; v: number } | null = null;
 /** El Nudo se levanta una sola vez. Si el menú ya lo estaba armando, la carrera espera esa misma obra. */
 let sinPrisa = false; export const apura = () => { sinPrisa = false; };
-function levantaNudo(r: WebGLRenderer) { return (obra ??= (() => { const o = { v: 0, p: null as never as Promise<NudoScene> }; o.p = (async () => { const cede = () => new Promise<void>((ok) => setTimeout(ok, sinPrisa ? 14 : 0)), es = new NudoScene(); for (const p of es.construye()) { o.v = p * 0.72; await cede(); } for (const p of es.precalienta(r)) { o.v = 0.72 + p * 0.14; await cede(); } nudoCache = es; return es; })(); return o; })()); }
+function levantaNudo(r: WebGLRenderer) { return (obra ??= (() => { const o = { v: 0, p: null as never as Promise<NudoScene> }; o.p = (async () => { await cargaUrbano(); const cede = () => new Promise<void>((ok) => setTimeout(ok, sinPrisa ? 14 : 0)), es = new NudoScene(); for (const p of es.construye()) { o.v = p * 0.72; await cede(); } for (const p of es.precalienta(r)) { o.v = 0.72 + p * 0.14; await cede(); } nudoCache = es; return es; })(); return o; })()); }
 
 /** Dibuja una Carrera: escenario, coches, tráfico, efectos, cámara y sonido. No decide nada del juego. */
 export class RaceView {
@@ -44,7 +45,7 @@ export class RaceView {
     await Promise.all([...this.c.corredores.map((x) => cargaCoche(x.setup, x === this.c.yo && this.q > 0)), this.setupFant ? cargaCoche(this.setupFant, false) : null]);
     this.traf = new TraficoModel(await cargaTrafico(), this.noche); const tr = this.c.cfg.track, cede = () => new Promise<void>((ok) => setTimeout(ok));
     if (tr instanceof CityTrack) {
-      if (!ciudadCache) { const es = new CityScene(tr, true); for (const p of es.construye()) { prog(p * 0.72); await cede(); } for (const p of es.precalienta(this.r)) { prog(0.72 + p * 0.14); await cede(); } ciudadCache = { tr, es }; } else { ciudadCache.es.cambia(tr); }
+      if (!ciudadCache) { await cargaUrbano(); const es = new CityScene(tr, true); for (const p of es.construye()) { prog(p * 0.72); await cede(); } for (const p of es.precalienta(this.r)) { prog(0.72 + p * 0.14); await cede(); } ciudadCache = { tr, es }; } else { ciudadCache.es.cambia(tr); }
       ciudadCache.tr = tr; this.escena = ciudadCache.es; this.haceGuias();
     } else if (tr instanceof NudoTrack) {
       if (!nudoCache) { sinPrisa = this.mudo; const o = levantaNudo(this.r); let fin = false; void o.p.then(() => { fin = true; }); while (!fin) { prog(o.v); await new Promise((ok) => setTimeout(ok, 40)); } } nudoCache!.niebla(); this.escena = nudoCache!;
@@ -54,12 +55,12 @@ export class RaceView {
     if (this.c.cfg.fantasma) { this.fant = new CarModel(this.setupFant ?? this.c.cfg.jugador.setup, true); this.fant.setNoche(0); this.fant.fantasma(); this.scene.add(this.fant.root); }
     prog(0.94); if (this.escena instanceof CityScene) this.scene.add(this.escena.muestraTrozo()); this.hacePuertas(); this.calidad(this.q); const y = this.c.yo.sim; this.escena.update(y.x, y.y, y.z, (this.s0 + this.c.yo.avance), true); this.frame(0, true); await cede(); if (this.r.getContext().getExtension('KHR_parallel_shader_compile')) await this.r.compileAsync(this.scene, this.cam.cam); else this.r.compile(this.scene, this.cam.cam);
     // dibuja ya dos cuadros completos fuera de pantalla: texturas, búferes y shaders quedan listos antes de la cuenta
-    const t = new WebGLRenderTarget(64, 64); this.traf.calienta(); this.fx.muestra(true); this.escape.muestra(true); for (const p of this.puerta.children) p.visible = true; this.r.setRenderTarget(t); for (let i = 0; i < 2; i++) { this.r.render(this.scene, this.cam.cam); await cede(); } this.r.setRenderTarget(null); t.dispose(); this.fx.muestra(false); this.escape.muestra(false); this.cpVisto = -1; this.puertas(); prog(1);
+    const t = new WebGLRenderTarget(64, 64); this.traf.calienta(); if (this.escena instanceof CityScene || this.escena instanceof NudoScene) this.escena.urb.calienta(); this.fx.muestra(true); this.escape.muestra(true); for (const p of this.puerta.children) p.visible = true; this.r.setRenderTarget(t); for (let i = 0; i < 2; i++) { this.r.render(this.scene, this.cam.cam); await cede(); } this.r.setRenderTarget(null); t.dispose(); this.fx.muestra(false); this.escape.muestra(false); this.cpVisto = -1; this.puertas(); prog(1);
   }
   /** Quita el segundo dibujo del asfalto mojado, sin acortar lo que se ve. */
   sinEspejo() { if (this.escena instanceof CityScene || this.escena instanceof NudoScene) this.escena.espejoOn = false; }
   private get s0() { return (this.c.cfg.track as unknown as { s0: number }).s0; }
-  calidad(q: Nivel) { this.q = q; this.traf.cortes = ([[0, 60], [26, 80], [40, 110]] as [number, number][])[q]; this.fx.factor = [0.4, 0.7, 1][q]; if (this.escena instanceof CityScene || this.escena instanceof NudoScene) { this.escena.espejoOn = q > 0; this.escena.radioEspejo = q > 1 ? 125 : 62; this.escena.vista = [120, 150, 185][q]; } if (this.escena instanceof BridgeScene) this.escena.vista = [6, 7, 9][q]; }
+  calidad(q: Nivel) { this.q = q; this.traf.cortes = ([[0, 60], [26, 80], [40, 110]] as [number, number][])[q]; this.fx.factor = [0.4, 0.7, 1][q]; if (this.escena instanceof CityScene || this.escena instanceof NudoScene) { this.escena.espejoOn = q > 0; this.escena.radioEspejo = q > 1 ? 125 : 62; this.escena.vista = [120, 150, 185][q]; this.escena.urb.cortes = ([[0, 46], [22, 64], [32, 82]] as [number, number][])[q]; } if (this.escena instanceof BridgeScene) this.escena.vista = [6, 7, 9][q]; }
 
   /** A quién sigue la cámara: el escenario, el tráfico, las luces y el detalle se cargan alrededor de él. 0 = tu coche. */
   foco = 0;

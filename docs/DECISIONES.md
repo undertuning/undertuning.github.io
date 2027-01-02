@@ -127,3 +127,13 @@ GitHub Pages solo sirve archivos: no hay salas, presencia ni pagos reales. `src/
 - **Estilo.** Cruzar a un rival da 300 puntos de estilo, que no afectan la carrera.
 - **Rescate.** Ya no deja al coche encima del tráfico.
 
+## 0.10.0
+
+- **Calles estilo Japón.** Siete edificios (ramen, tienda, karaoke, taller, izakaya, departamentos y estacionamiento) y cinco piezas de calle (máquinas de bebidas, botes, puesto de comida, poste de luz y farol), de imagen de Flow a Tripo. Conviven con las fachadas dibujadas por código, que siguen aportando variedad. Ningún vecino repite edificio.
+- **Dónde van.** En El Nudo y Ciudad Callejera. Las paredes y los sólidos siguen siendo los mismos: cambia el dibujo, no la pista. El Puente no tiene edificios junto a la calle.
+- **Cómo se dibujan** (`src/track/urbano.ts`). Instanciados, con tres niveles: completo, ligero y una caja con el retrato del edificio. La luz se mide en cuatro puntos de cada uno y el sombreador la reparte. Cada edificio prende ventanas distintas.
+- **Texturas.** Al quitar triángulos, el atlas de Tripo se embarraba. `tools/piezas/ciudad.mjs` retrata el modelo completo por sus lados y viste con eso a la versión ligera.
+- **Letreros.** Palabras genéricas en japonés (ramen, karaoke, llantas…), nunca marcas. Trazos de Dela Gothic One, con licencia SIL OFL. La tienda salió con franjas parecidas a las de una cadena real y se le cambiaron los colores.
+- **Código.** Cerezos en lugar de palmeras, dos torii sobre la calle en El Nudo y cables de poste a poste.
+- **Sin conexión.** Si no se puede bajar la carpeta `public/ciudad` (2.7 MB), la pista se arma con las fachadas de antes.
+

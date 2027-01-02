@@ -5,7 +5,7 @@ export type RGB = [number, number, number];
 
 /** Capas de la textura compartida del mundo (ver textures.ts). */
 export const L = {
-  PLAIN: 0, BRICK: 1, BLOCK: 2, SHUTTER: 3, WOOD: 4, RAIL: 5, CHAIN: 6, CONCRETE: 7, HAZARD: 8, EMIS: 15,
+  PLAIN: 0, BRICK: 1, BLOCK: 2, SHUTTER: 3, WOOD: 4, RAIL: 5, CHAIN: 6, CONCRETE: 7, HAZARD: 8, /** Letreros encendidos con palabras en japonés (ver textures.ts). */ KANA: 9, EMIS: 15,
 } as const;
 
 export const hex = (h: number): RGB => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
@@ -63,7 +63,7 @@ export class MeshBuilder {
   }
 
   tri(a: V3, b: V3, d: V3, c: RGB, layer: number = L.PLAIN, uv?: [number, number, number, number, number, number]) {
-    const k = layer === L.EMIS ? 1 : 1 + (this.rnd() - 0.5) * 2 * this.jitter;
+    const k = layer >= L.KANA ? 1 : 1 + (this.rnd() - 0.5) * 2 * this.jitter;
     const t = uv ?? [0, 0, 1, 0, 1, 1];
     this.vert(a, c, k, t[0], t[1], layer);
     this.vert(b, c, k, t[2], t[3], layer);
@@ -184,7 +184,7 @@ export class MeshBuilder {
   bake(fn: Bake) {
     const p = this.p.a, c = this.c.a, u = this.u.a, out: RGB = [0, 0, 0];
     for (let i = 0; i < this.p.length; i += 9) {
-      if (u[(i / 3) * 4 + 2] > 14.5) continue;
+      if (u[(i / 3) * 4 + 2] > 8.5) continue;
       const ax = p[i + 3] - p[i], ay = p[i + 4] - p[i + 1], az = p[i + 5] - p[i + 2];
       const bx = p[i + 6] - p[i], by = p[i + 7] - p[i + 1], bz = p[i + 8] - p[i + 2];
       let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;

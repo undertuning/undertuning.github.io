@@ -87,4 +87,4 @@ Una pieza nueva es un objeto en `src/tuning/catalog.json`: `id`, `nombre`, `slot
 
 Las decisiones y lo que se aproximó respecto a las referencias están en [docs/DECISIONES.md](docs/DECISIONES.md).
 
-Tipografía: Barlow Condensed, licencia SIL OFL 1.1.
+Tipografía: Barlow Condensed y, en los letreros japoneses, Dela Gothic One. Ambas con licencia SIL OFL 1.1.

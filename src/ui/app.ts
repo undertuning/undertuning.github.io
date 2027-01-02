@@ -11,6 +11,7 @@ import { cargaModelo } from '../car/modelos';
 import { cargaCoche } from '../car/carga';
 import { CORTADOS, esDefensa, formaDefensa } from '../car/partes';
 import { cargaTrafico } from '../car/trafficModel';
+import { cargaUrbano } from '../track/urbano';
 import { nivelInicial, Ritmo } from '../game/ritmo';
 import { Damage } from '../car/damage';
 import { Carrera, type Modo, type Rival } from '../modes/race';
@@ -90,7 +91,7 @@ export class App {
   /** Portada: el primer toque enciende el sonido (los navegadores no dejan antes). */
   private portada() { this.estado = 'inicio'; this.ponGaraje(); audio.musica('lista'); const e = h(`<button class="toque" aria-label="Empezar"><h1 aria-label="Undertuning">${MARCA}</h1><p>Toca para empezar</p></button>`); this.ui.replaceChildren(e); e.onclick = () => { audio.inicia(); audio.boton(); this.inicio(); }; }
   inicio() {
-    setTimeout(() => void cargaTrafico(), 2500); // se baja mientras eliges, para que la carrera no espere
+    setTimeout(() => { void cargaTrafico(); void cargaUrbano(); }, 2500); // se baja mientras eliges, para que la carrera no espere
     this.estado = 'inicio'; this.demo = null; if (!this.vit) { this.ponGaraje(); this.gar!.pon(datos.setup); } Object.assign(this.orb, { ty: 1.7, td: 7, tm: 0.6 }); const hoy = fechaMX(), t = tramoDe(hoy), m = datos.mejores[t.id], dias = vigente(datos.racha, hoy);
     const c = datos.setup.piezas.carroceria, f = mide(c), I = (k: string) => `<i class="ic">${ICONO[k]}</i>`; audio.musica('lista'); audio.musicaBaja(1);
     const e = h(`<div class="inicio"><div class="cab"><h1 aria-label="Undertuning">${MARCA}</h1><div class="lado"><div class="chicos"><button class="racha" data-r aria-label="Racha de ${dias} días">${I('fuego')}<span class="num">${dias}</span></button>${puedePantalla() ? `<button class="redondo solo-tactil" data-pc aria-label="Pantalla completa">${ICONO.pantalla}</button>` : ''}</div><div class="linea oculto" data-gente></div></div></div>

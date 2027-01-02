@@ -36,6 +36,17 @@ export function palmera(b: MeshBuilder, v: number) {
   for (let k = 0; k < 9; k++) { const a = (k / 9) * 6.283 + v * 6, c = Math.cos(a), s = Math.sin(a), G = hex(k % 2 ? 0x3f8a4a : 0x2f7044), len = 2.5 + (k % 3) * 0.3, m: V3 = [p[0] + c * len * 0.5, p[1] + 0.55, p[2] + s * len * 0.5], e: V3 = [p[0] + c * len, p[1] - 0.75 - (k % 2) * 0.5, p[2] + s * len], w = 0.42, r = (o: V3, q: number, dy = -0.16): V3 => [o[0] - s * q, o[1] + dy, o[2] + c * q];
     for (const f of [1, -1]) { const A = r(m, w * f), B = r(p, 0.1 * f, 0); if (f > 0) { b.quad(p, B, A, m, G); b.tri(m, A, e, mul(G, 1.12)); b.quad(m, A, B, p, mul(G, 0.8)); b.tri(e, A, m, mul(G, 0.8)); } else { b.quad(m, A, B, p, G); b.tri(e, A, m, mul(G, 1.12)); b.quad(p, B, A, m, mul(G, 0.8)); b.tri(m, A, e, mul(G, 0.8)); } } }
 }
+/** Cerezo en flor, de bolas facetadas. Ocupa lo mismo que la palmera. */
+export function cerezo(b: MeshBuilder, v: number) {
+  const T = hex(0x4a3236), a = v * 6.283, c = Math.cos(a), s = Math.sin(a), k: V3 = [c * 0.25, 2.1, s * 0.25]; b.bar([0, -0.1, 0], k, 0.34, T, 0, 0.26, 6); const R: V3[] = [[c * 1.3, 3.7, s * 1.3], [-c * 1.2 - s * 0.5, 3.9, -s * 1.2 + c * 0.5], [s * 0.9, 4.6, -c * 0.9]]; for (const p of R) b.bar(k, p, 0.17, T, 0, 0.1, 5);
+  const C = [hex(0xf2a3c0), hex(0xe88bb0), hex(0xf7bcd0), hex(0xd97aa2)]; R.forEach((p, i) => { b.blob(p[0] * 1.15, p[1] + 0.35, p[2] * 1.15, 1.35 - i * 0.12, 0.95, 1.3, C[i], 3 + i * 7 + Math.floor(v * 50), 0.24); b.blob(p[0] * 0.5 + s * 0.8, p[1] + 0.95, p[2] * 0.5 + c * 0.8, 0.95, 0.72, 0.95, C[(i + 2) % 4], 11 + i * 5, 0.25); });
+}
+/** Torii sobre la calle: W = medio ancho entre postes, H = alto. Centrado, cruza en x. */
+export function torii(b: MeshBuilder, W: number, H: number) {
+  const R = hex(0xd6412a), K = hex(0x2a2028); for (const e of [1, -1]) { b.cyl(e * W, -0.3, 0, 0.62, 0.55, 0.9, 10, K); b.bar([e * W, 0.5, 0], [e * W * 0.975, H - 0.4, 0], 0.84, R, 0, 0.7, 10); }
+  b.box(0, H - 1.75, 0, 2 * W + 1.7, 0.5, 0.42, R); b.box(0, H - 1, 0, 1.15, 1, 0.3, K); b.box(0, H - 1, 0.17, 0.9, 0.78, 0.04, hex(0xe8b23c)); b.box(0, H - 1, -0.17, 0.9, 0.78, 0.04, hex(0xe8b23c));
+  const n = 10, X = (i: number) => (i / n - 0.5) * 2 * (W + 1.5), Y = (i: number) => H + 0.55 * (2 * i / n - 1) ** 4; for (let i = 0; i < n; i++) { b.bar([X(i), Y(i) - 0.28, 0], [X(i + 1), Y(i + 1) - 0.28, 0], 0.62, R, 0, 0.62, 4); b.bar([X(i), Y(i) + 0.12, 0], [X(i + 1), Y(i + 1) + 0.12, 0], 0.88, K, 0, 0.88, 4); }
+}
 export function bolardo(b: MeshBuilder) { b.cyl(0, 0, 0, 0.14, 0.13, 0.95, 8, hex(0x2b2933)); b.cyl(0, 0.68, 0, 0.145, 0.145, 0.13, 8, hex(0xf0a020), 0, null); }
 
 /** Basura ligera: se dibuja instanciada y sale volando al pegarle. */
